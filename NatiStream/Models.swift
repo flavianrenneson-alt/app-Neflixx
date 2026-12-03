@@ -58,4 +58,7 @@ struct VideoSource {
     let url: String
     let type: String
     let host: String
+    let title: String
+    let quality: String
+    let language: String
 }

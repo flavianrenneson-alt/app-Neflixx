@@ -12,7 +12,7 @@ final class NatiAPI {
             "Referer": "https://natistream.fr/",
             "Origin": "https://natistream.fr"
         ]
-        config.timeoutIntervalForRequest = 12
+        config.timeoutIntervalForRequest = 15
         config.urlCache = URLCache(memoryCapacity: 20_000_000, diskCapacity: 50_000_000)
         config.requestCachePolicy = .returnCacheDataElseLoad
         session = URLSession(configuration: config)
@@ -47,7 +47,6 @@ final class NatiAPI {
     }
 
     func fetchSimilar(tmdbId: Int, type: String) async throws -> [NatiMedia] {
-        let genres: [Int: [Int]] = [:]
         let discoverGenres = [28, 12, 35, 18, 27, 878, 53, 10749, 16]
         let randomGenre = discoverGenres.randomElement() ?? 28
         let result = try await fetchDiscover(type: type, genre: randomGenre)
@@ -55,9 +54,41 @@ final class NatiAPI {
     }
 
     func fetchVideoSources(tmdbId: Int, type: String, season: Int? = nil, episode: Int? = nil) async throws -> [VideoSource] {
+        var allSources: [VideoSource] = []
+        var nextPage: Int? = nil
+        var attempts = 0
+
+        repeat {
+            let batch = try await fetchSourcePage(tmdbId: tmdbId, type: type, season: season, episode: episode, next: nextPage)
+            for src in batch.sources {
+                if !allSources.contains(where: { $0.url == src.url }) {
+                    allSources.append(src)
+                }
+            }
+            if batch.hasMore && allSources.isEmpty && batch.next != nil {
+                nextPage = batch.next
+            } else {
+                nextPage = nil
+            }
+            attempts += 1
+        } while nextPage != nil && attempts < 3
+
+        return allSources
+    }
+
+    private struct SourcePageResult {
+        let sources: [VideoSource]
+        let hasMore: Bool
+        let next: Int?
+    }
+
+    private func fetchSourcePage(tmdbId: Int, type: String, season: Int?, episode: Int?, next: Int?) async throws -> SourcePageResult {
         var urlStr = "\(base)/api/sources/stream?tmdbId=\(tmdbId)&type=\(type)"
         if type == "tv", let s = season, let e = episode {
             urlStr += "&season=\(s)&episode=\(e)"
+        }
+        if let next = next {
+            urlStr += "&next=\(next)"
         }
         let url = URL(string: urlStr)!
 
@@ -72,6 +103,8 @@ final class NatiAPI {
         var currentEvent = ""
         var dataBuffer = ""
         var done = false
+        var hasMore = false
+        var nextVal: Int? = nil
 
         for try await line in bytes.lines {
             if done { break }
@@ -79,7 +112,9 @@ final class NatiAPI {
             if line.hasPrefix("event:") {
                 let evt = line.replacingOccurrences(of: "event:", with: "").trimmingCharacters(in: .whitespaces)
                 if evt == "done" || evt == "end" || evt == "error" {
-                    done = true
+                    currentEvent = evt
+                    dataBuffer = ""
+                    if evt == "error" { done = true }
                     continue
                 }
                 currentEvent = evt
@@ -91,25 +126,35 @@ final class NatiAPI {
                     if let jsonData = dataBuffer.data(using: .utf8),
                        let items = try? JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] {
                         for item in items {
-                            if let itemUrl = item["url"] as? String,
-                               !itemUrl.isEmpty {
+                            let blocked = item["blocked"] as? Bool ?? false
+                            if blocked { continue }
+
+                            if let itemUrl = item["url"] as? String, !itemUrl.isEmpty {
                                 let src = VideoSource(
                                     url: itemUrl,
                                     type: item["type"] as? String ?? "unknown",
-                                    host: item["host"] as? String ?? ""
+                                    host: item["host"] as? String ?? (item["server"] as? Int).map { "Serveur \($0)" } ?? "",
+                                    title: item["title"] as? String ?? "",
+                                    quality: item["quality"] as? String ?? "",
+                                    language: item["language"] as? String ?? ""
                                 )
-                                if !sources.contains(where: { $0.url == src.url }) {
-                                    sources.append(src)
-                                }
+                                sources.append(src)
                             }
                         }
                     }
+                } else if (currentEvent == "done" || currentEvent == "end") && !dataBuffer.isEmpty {
+                    if let jsonData = dataBuffer.data(using: .utf8),
+                       let doneObj = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] {
+                        hasMore = doneObj["hasMore"] as? Bool ?? false
+                        nextVal = doneObj["next"] as? Int
+                    }
+                    done = true
                 }
                 currentEvent = ""
                 dataBuffer = ""
             }
         }
 
-        return sources
+        return SourcePageResult(sources: sources, hasMore: hasMore, next: nextVal)
     }
 }

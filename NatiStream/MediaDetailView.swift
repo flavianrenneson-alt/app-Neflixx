@@ -219,7 +219,7 @@ struct MediaDetailView: View {
                 seasonEpisodePicker
             }
 
-            if sources.count > 1 {
+            if !sources.isEmpty {
                 sourcePicker
             }
 
@@ -320,10 +320,15 @@ struct MediaDetailView: View {
 
     private var sourcePicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Sources disponibles")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.white)
-                .padding(.top, 4)
+            HStack {
+                Text("Sources disponibles")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                Text("(\(sources.count))")
+                    .font(.system(size: 12))
+                    .foregroundColor(Color(white: 0.4))
+            }
+            .padding(.top, 4)
 
             ForEach(Array(sources.enumerated()), id: \.offset) { index, source in
                 Button {
@@ -332,16 +337,32 @@ struct MediaDetailView: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "play.circle.fill")
-                            .font(.system(size: 20))
+                            .font(.system(size: 22))
                             .foregroundColor(index == 0 ? Color(red: 0.9, green: 0.04, blue: 0.05) : Color(white: 0.5))
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Source \(index + 1)")
+                            Text(source.title.isEmpty ? "Source \(index + 1)" : source.title)
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(.white)
-                            Text("\(source.host) · \(source.type.uppercased())")
-                                .font(.system(size: 11))
-                                .foregroundColor(Color(white: 0.4))
+                            HStack(spacing: 6) {
+                                if !source.quality.isEmpty {
+                                    Text(source.quality)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Color(white: 0.15))
+                                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                                }
+                                if !source.language.isEmpty {
+                                    Text(source.language.uppercased())
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundColor(Color(white: 0.5))
+                                }
+                                Text(source.type.uppercased())
+                                    .font(.system(size: 10))
+                                    .foregroundColor(Color(white: 0.3))
+                            }
                         }
 
                         Spacer()
@@ -413,7 +434,7 @@ struct MediaDetailView: View {
             )
             sources = fetched
             if sources.isEmpty {
-                errorMessage = "Aucune source trouvee"
+                errorMessage = "Aucune source disponible — le contenu n'est peut-etre pas encore sorti"
             }
         } catch {
             errorMessage = "Erreur reseau"
