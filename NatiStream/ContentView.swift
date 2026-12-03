@@ -1,14 +1,13 @@
 import SwiftUI
 
 enum AppTab: Int, CaseIterable {
-    case home, browse, search, downloads, profile
+    case home, search, downloads, profile
 
     var title: String {
         switch self {
         case .home: return "Accueil"
-        case .browse: return "Explorer"
         case .search: return "Recherche"
-        case .downloads: return "Téléchargements"
+        case .downloads: return "Downloads"
         case .profile: return "Profil"
         }
     }
@@ -16,7 +15,6 @@ enum AppTab: Int, CaseIterable {
     var icon: String {
         switch self {
         case .home: return "house.fill"
-        case .browse: return "square.grid.2x2.fill"
         case .search: return "magnifyingglass"
         case .downloads: return "arrow.down.circle.fill"
         case .profile: return "person.fill"
@@ -35,13 +33,6 @@ struct ContentView: View {
                     Text(AppTab.home.title)
                 }
                 .tag(AppTab.home)
-
-            BrowseView()
-                .tabItem {
-                    Image(systemName: AppTab.browse.icon)
-                    Text(AppTab.browse.title)
-                }
-                .tag(AppTab.browse)
 
             SearchView()
                 .tabItem {

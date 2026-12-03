@@ -37,19 +37,10 @@ struct PlayerView: View {
                             .background(Color.black.opacity(0.5))
                             .clipShape(Circle())
                     }
-
                     Spacer()
-
-                    Text(title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-
-                    Spacer()
-
-                    Button(action: {
+                    Button {
                         downloadManager.startDownload(url: videoURL, title: title, type: .film)
-                    }) {
+                    } label: {
                         Image(systemName: "arrow.down.circle")
                             .font(.system(size: 22))
                             .foregroundColor(.white)
@@ -60,7 +51,6 @@ struct PlayerView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-
                 Spacer()
             }
         }
@@ -74,15 +64,13 @@ struct PlayerView: View {
         try? session.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
         try? session.setActive(true)
 
-        let headers = [
+        let headers: [String: String] = [
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15",
             "Referer": "https://natistream.fr/",
             "Origin": "https://natistream.fr"
         ]
         let asset = AVURLAsset(url: videoURL, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
-
-        // Max resolution — le site propose jusqu'a 1080p
         item.preferredMaximumResolution = CGSize(width: 1920, height: 1080)
         item.preferredForwardBufferDuration = 30
 

@@ -10,9 +10,9 @@
 		A10000001 /* NatiStreamApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000001; };
 		A10000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000002; };
 		A10000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000003; };
-		A10000004 /* WebViewPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000004; };
+		A10000004 /* MediaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000004; };
 		A10000005 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000005; };
-		A10000006 /* BrowseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000006; };
+		A10000006 /* NatiAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000006; };
 		A10000007 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000007; };
 		A10000008 /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000008; };
 		A10000009 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000009; };
@@ -26,9 +26,9 @@
 		A20000001 /* NatiStreamApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NatiStreamApp.swift; sourceTree = "<group>"; };
 		A20000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A20000003 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		A20000004 /* WebViewPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewPlayer.swift; sourceTree = "<group>"; };
+		A20000004 /* MediaDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaDetailView.swift; sourceTree = "<group>"; };
 		A20000005 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
-		A20000006 /* BrowseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseView.swift; sourceTree = "<group>"; };
+		A20000006 /* NatiAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NatiAPI.swift; sourceTree = "<group>"; };
 		A20000007 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		A20000008 /* DownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsView.swift; sourceTree = "<group>"; };
 		A20000009 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
@@ -65,12 +65,12 @@
 				A20000001 /* NatiStreamApp.swift */,
 				A20000002 /* ContentView.swift */,
 				A20000005 /* HomeView.swift */,
-				A20000006 /* BrowseView.swift */,
+				A20000006 /* NatiAPI.swift */,
 				A20000007 /* SearchView.swift */,
 				A20000008 /* DownloadsView.swift */,
 				A20000009 /* ProfileView.swift */,
 				A20000012 /* PlayerView.swift */,
-				A20000004 /* WebViewPlayer.swift */,
+				A20000004 /* MediaDetailView.swift */,
 				A20000013 /* NatiWebView.swift */,
 				A20000010 /* DownloadManager.swift */,
 				A20000011 /* Models.swift */,
@@ -159,9 +159,9 @@
 			files = (
 				A10000001 /* NatiStreamApp.swift in Sources */,
 				A10000002 /* ContentView.swift in Sources */,
-				A10000004 /* WebViewPlayer.swift in Sources */,
+				A10000004 /* MediaDetailView.swift in Sources */,
 				A10000005 /* HomeView.swift in Sources */,
-				A10000006 /* BrowseView.swift in Sources */,
+				A10000006 /* NatiAPI.swift in Sources */,
 				A10000007 /* SearchView.swift in Sources */,
 				A10000008 /* DownloadsView.swift in Sources */,
 				A10000009 /* ProfileView.swift in Sources */,
