@@ -2,33 +2,58 @@ import SwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject var downloadManager: DownloadManager
+    @StateObject private var watchlist = WatchlistManager.shared
+    @StateObject private var continueWatching = ContinueWatchingManager.shared
+    @AppStorage("autoplay_enabled") private var autoplayEnabled = true
+    @AppStorage("wifi_only_downloads") private var wifiOnlyDownloads = false
+    @AppStorage("notifications_enabled") private var notificationsEnabled = true
+    @AppStorage("max_quality") private var maxQuality = "1080p"
+    @AppStorage("subtitle_language") private var subtitleLanguage = "Francais"
+    @State private var showClearAlert = false
+    @State private var showAbout = false
 
     var body: some View {
         ZStack {
             Color(red: 0.04, green: 0.04, blue: 0.04).ignoresSafeArea()
 
-            ScrollView {
-                VStack(spacing: 24) {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 20) {
                     avatarSection
                     statsSection
-                    menuSection
+                    playbackSection
+                    downloadSection
+                    dataSection
+                    aboutSection
                     versionLabel
                 }
                 .padding(.top, 20)
                 .padding(.bottom, 100)
             }
         }
+        .alert("Effacer les donnees", isPresented: $showClearAlert) {
+            Button("Annuler", role: .cancel) {}
+            Button("Effacer", role: .destructive) { clearAllData() }
+        } message: {
+            Text("Supprimer l'historique, la watchlist et les donnees de lecture ?")
+        }
+        .sheet(isPresented: $showAbout) { aboutView }
     }
 
     private var avatarSection: some View {
         VStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(Color(white: 0.12))
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(red: 0.9, green: 0.04, blue: 0.05), Color(red: 0.6, green: 0.02, blue: 0.03)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
                     .frame(width: 90, height: 90)
-                Image(systemName: "person.fill")
-                    .font(.system(size: 36))
-                    .foregroundColor(Color(white: 0.4))
+                Text("N")
+                    .font(.system(size: 40, weight: .heavy))
+                    .foregroundColor(.white)
             }
 
             HStack(spacing: 6) {
@@ -49,6 +74,10 @@ struct ProfileView: View {
                     )
                     .clipShape(Capsule())
             }
+
+            Text("Sans pub · Illimite · 1080p")
+                .font(.system(size: 12))
+                .foregroundColor(Color(white: 0.4))
         }
     }
 
@@ -56,17 +85,23 @@ struct ProfileView: View {
         HStack(spacing: 0) {
             statItem(value: "\(downloadManager.completedMedia.count)", label: "Enregistres")
             Divider().frame(height: 30).background(Color(white: 0.2))
-            statItem(
-                value: ByteCountFormatter.string(fromByteCount: downloadManager.totalStorageUsed, countStyle: .file),
-                label: "Stockage"
-            )
+            statItem(value: formattedStorage, label: "Stockage")
             Divider().frame(height: 30).background(Color(white: 0.2))
-            statItem(value: "\(downloadManager.activeDownloads.count)", label: "En cours")
+            statItem(value: "\(watchlist.items.count)", label: "Ma liste")
+            Divider().frame(height: 30).background(Color(white: 0.2))
+            statItem(value: "\(continueWatching.items.count)", label: "En cours")
         }
         .padding(.vertical, 16)
         .background(Color(white: 0.08))
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .padding(.horizontal, 16)
+    }
+
+    private var formattedStorage: String {
+        let downloadSize = downloadManager.totalStorageUsed
+        let cacheSize = URLCache.shared.currentDiskUsage
+        let total = downloadSize + Int64(cacheSize)
+        return ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
     }
 
     private func statItem(value: String, label: String) -> some View {
@@ -75,27 +110,278 @@ struct ProfileView: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundColor(.white)
             Text(label)
-                .font(.system(size: 12))
+                .font(.system(size: 11))
                 .foregroundColor(Color(white: 0.5))
         }
         .frame(maxWidth: .infinity)
     }
 
-    private var menuSection: some View {
+    private var playbackSection: some View {
         VStack(spacing: 0) {
-            menuRow(icon: "shield.checkered", title: "Bloqueur de pubs", detail: "VIP Actif")
-            menuRow(icon: "film", title: "Qualite video", detail: "1080p Max")
-            menuRow(icon: "bell", title: "Notifications")
-            menuRow(icon: "airplayaudio", title: "AirPlay & PiP", detail: "Active")
-            menuRow(icon: "gear", title: "Parametres")
-            menuRow(icon: "info.circle", title: "A propos")
+            sectionTitle("Lecture")
+
+            settingRow(icon: "shield.checkered", title: "Bloqueur de pubs", detail: "VIP Actif", detailColor: Color(red: 0.27, green: 0.83, blue: 0.42))
+
+            HStack(spacing: 14) {
+                Image(systemName: "film")
+                    .font(.system(size: 17))
+                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                    .frame(width: 28)
+                Text("Qualite max")
+                    .font(.system(size: 16))
+                    .foregroundColor(.white)
+                Spacer()
+                Menu {
+                    Button { maxQuality = "480p" } label: { Label("480p", systemImage: maxQuality == "480p" ? "checkmark" : "") }
+                    Button { maxQuality = "720p" } label: { Label("720p", systemImage: maxQuality == "720p" ? "checkmark" : "") }
+                    Button { maxQuality = "1080p" } label: { Label("1080p", systemImage: maxQuality == "1080p" ? "checkmark" : "") }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(maxQuality)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10))
+                            .foregroundColor(Color(white: 0.4))
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+
+            toggleRow(icon: "play.circle", title: "Lecture auto", isOn: $autoplayEnabled)
+
+            HStack(spacing: 14) {
+                Image(systemName: "captions.bubble")
+                    .font(.system(size: 17))
+                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                    .frame(width: 28)
+                Text("Sous-titres")
+                    .font(.system(size: 16))
+                    .foregroundColor(.white)
+                Spacer()
+                Menu {
+                    Button { subtitleLanguage = "Desactives" } label: { Label("Desactives", systemImage: subtitleLanguage == "Desactives" ? "checkmark" : "") }
+                    Button { subtitleLanguage = "Francais" } label: { Label("Francais", systemImage: subtitleLanguage == "Francais" ? "checkmark" : "") }
+                    Button { subtitleLanguage = "English" } label: { Label("English", systemImage: subtitleLanguage == "English" ? "checkmark" : "") }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(subtitleLanguage)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(Color(white: 0.5))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10))
+                            .foregroundColor(Color(white: 0.4))
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+
+            settingRow(icon: "airplayaudio", title: "AirPlay & PiP", detail: "Active", detailColor: Color(red: 0.27, green: 0.83, blue: 0.42))
         }
         .background(Color(white: 0.06))
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .padding(.horizontal, 16)
     }
 
-    private func menuRow(icon: String, title: String, detail: String? = nil) -> some View {
+    private var downloadSection: some View {
+        VStack(spacing: 0) {
+            sectionTitle("Telechargements")
+
+            toggleRow(icon: "wifi", title: "Wi-Fi uniquement", isOn: $wifiOnlyDownloads)
+
+            settingRow(icon: "internaldrive", title: "Espace utilise",
+                       detail: ByteCountFormatter.string(fromByteCount: downloadManager.totalStorageUsed, countStyle: .file),
+                       detailColor: .white)
+
+            if !downloadManager.completedMedia.isEmpty {
+                Button {
+                    for media in downloadManager.completedMedia {
+                        downloadManager.deleteMedia(media)
+                    }
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 17))
+                            .foregroundColor(.red)
+                            .frame(width: 28)
+                        Text("Supprimer tous les telechargements")
+                            .font(.system(size: 16))
+                            .foregroundColor(.red)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                }
+            }
+        }
+        .background(Color(white: 0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 16)
+    }
+
+    private var dataSection: some View {
+        VStack(spacing: 0) {
+            sectionTitle("Donnees")
+
+            toggleRow(icon: "bell", title: "Notifications", isOn: $notificationsEnabled)
+
+            Button { showClearAlert = true } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 17))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .frame(width: 28)
+                    Text("Effacer historique de lecture")
+                        .font(.system(size: 16))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text("\(continueWatching.items.count) titres")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.4))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
+
+            Button {
+                URLCache.shared.removeAllCachedResponses()
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "xmark.bin")
+                        .font(.system(size: 17))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .frame(width: 28)
+                    Text("Vider le cache")
+                        .font(.system(size: 16))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(URLCache.shared.currentDiskUsage), countStyle: .file))
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.4))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
+        }
+        .background(Color(white: 0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 16)
+    }
+
+    private var aboutSection: some View {
+        VStack(spacing: 0) {
+            Button { showAbout = true } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 17))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .frame(width: 28)
+                    Text("A propos")
+                        .font(.system(size: 16))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(Color(white: 0.3))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
+        }
+        .background(Color(white: 0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 16)
+    }
+
+    private var aboutView: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 20) {
+                Spacer()
+
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.9, green: 0.04, blue: 0.05), Color(red: 0.6, green: 0.02, blue: 0.03)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 80, height: 80)
+                    Text("N")
+                        .font(.system(size: 36, weight: .heavy))
+                        .foregroundColor(.white)
+                }
+
+                HStack(spacing: 0) {
+                    Text("NATI")
+                        .font(.system(size: 28, weight: .black))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                    Text("STREAM")
+                        .font(.system(size: 28, weight: .light))
+                        .foregroundColor(.white)
+                }
+
+                Text("Version 3.1")
+                    .font(.system(size: 15))
+                    .foregroundColor(Color(white: 0.5))
+
+                VStack(spacing: 8) {
+                    featureRow("Sans publicite", "Bypass VIP integre")
+                    featureRow("1080p Max", "Qualite optimale")
+                    featureRow("Telechargement", "Visionnage hors-ligne")
+                    featureRow("Multi-sources", "Choix du lecteur")
+                    featureRow("Ma Liste", "Sauvegarde de favoris")
+                    featureRow("Reprendre", "Suivi de progression")
+                }
+                .padding(.horizontal, 30)
+                .padding(.top, 10)
+
+                Spacer()
+
+                Text("Application non-officielle")
+                    .font(.system(size: 12))
+                    .foregroundColor(Color(white: 0.3))
+                    .padding(.bottom, 30)
+            }
+        }
+    }
+
+    private func featureRow(_ title: String, _ desc: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundColor(Color(red: 0.27, green: 0.83, blue: 0.42))
+                .font(.system(size: 16))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.white)
+                Text(desc)
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(white: 0.4))
+            }
+            Spacer()
+        }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        HStack {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(Color(white: 0.4))
+                .tracking(0.5)
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
+    }
+
+    private func settingRow(icon: String, title: String, detail: String, detailColor: Color) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 17))
@@ -105,24 +391,41 @@ struct ProfileView: View {
                 .font(.system(size: 16))
                 .foregroundColor(.white)
             Spacer()
-            if let detail = detail {
-                Text(detail)
-                    .font(.system(size: 12))
-                    .foregroundColor(Color(red: 0.27, green: 0.83, blue: 0.42))
-            } else {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(Color(white: 0.3))
-            }
+            Text(detail)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(detailColor)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
     }
 
+    private func toggleRow(icon: String, title: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 17))
+                .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                .frame(width: 28)
+            Text(title)
+                .font(.system(size: 16))
+                .foregroundColor(.white)
+            Spacer()
+            Toggle("", isOn: isOn)
+                .tint(Color(red: 0.9, green: 0.04, blue: 0.05))
+                .labelsHidden()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
     private var versionLabel: some View {
-        Text("NatiStream v3.0 — Sans pub — 1080p — Natif")
+        Text("NatiStream v3.1 — Sans pub — 1080p — Natif")
             .font(.system(size: 12))
             .foregroundColor(Color(white: 0.3))
             .padding(.top, 8)
+    }
+
+    private func clearAllData() {
+        continueWatching.clear()
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 }

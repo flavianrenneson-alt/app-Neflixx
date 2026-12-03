@@ -7,7 +7,9 @@ struct SearchView: View {
     @State private var recentSearches: [String] = UserDefaults.standard.stringArray(forKey: "recentSearches") ?? []
     @State private var selectedMedia: NatiMedia?
     @State private var searchTask: Task<Void, Never>?
+    @State private var trendingItems: [NatiMedia] = []
     @EnvironmentObject var downloadManager: DownloadManager
+    @StateObject private var watchlist = WatchlistManager.shared
 
     private let columns = [
         GridItem(.flexible(), spacing: 8),
@@ -44,16 +46,25 @@ struct SearchView: View {
                     resultGrid
                 } else if !searchText.isEmpty && !isSearching {
                     Spacer()
-                    Text("Aucun resultat").font(.system(size: 15, weight: .medium)).foregroundColor(Color(white: 0.3))
+                    VStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 30))
+                            .foregroundColor(Color(white: 0.2))
+                        Text("Aucun resultat pour \"\(searchText)\"")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(Color(white: 0.3))
+                    }
                     Spacer()
                 } else {
                     defaultContent
                 }
             }
         }
+        .task { await loadTrending() }
         .sheet(item: $selectedMedia) { media in
             MediaDetailView(media: media)
                 .environmentObject(downloadManager)
+                .environmentObject(watchlist)
         }
     }
 
@@ -100,20 +111,46 @@ struct SearchView: View {
                 ForEach(results) { media in
                     Button { selectedMedia = media } label: {
                         VStack(alignment: .leading, spacing: 3) {
-                            AsyncImage(url: media.posterURL) { phase in
-                                if let image = phase.image {
-                                    image.resizable().aspectRatio(2/3, contentMode: .fill)
-                                } else {
-                                    Rectangle().fill(Color(white: 0.08))
+                            ZStack(alignment: .topTrailing) {
+                                AsyncImage(url: media.posterURL) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().aspectRatio(2/3, contentMode: .fill)
+                                    } else {
+                                        ShimmerView()
+                                    }
+                                }
+                                .aspectRatio(2/3, contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                                if watchlist.isInList(media.tmdbId) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(.white)
+                                        .background(Circle().fill(Color.black.opacity(0.5)).padding(-2))
+                                        .padding(3)
                                 }
                             }
-                            .aspectRatio(2/3, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
 
                             Text(media.title)
                                 .font(.system(size: 11))
                                 .foregroundColor(Color(white: 0.5))
                                 .lineLimit(1)
+
+                            HStack(spacing: 4) {
+                                if let rating = media.rating {
+                                    Image(systemName: "star.fill")
+                                        .font(.system(size: 8))
+                                        .foregroundColor(Color(red: 0.9, green: 0.75, blue: 0.1))
+                                    Text(String(format: "%.1f", rating))
+                                        .font(.system(size: 10))
+                                        .foregroundColor(Color(white: 0.4))
+                                }
+                                if let year = media.year {
+                                    Text(year)
+                                        .font(.system(size: 10))
+                                        .foregroundColor(Color(white: 0.3))
+                                }
+                            }
                         }
                     }
                     .buttonStyle(.plain)
@@ -125,7 +162,7 @@ struct SearchView: View {
     }
 
     private var defaultContent: some View {
-        ScrollView {
+        ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 12) {
                 if !recentSearches.isEmpty {
                     HStack {
@@ -155,6 +192,9 @@ struct SearchView: View {
                                     .foregroundColor(.white.opacity(0.8))
                                     .font(.system(size: 14))
                                 Spacer()
+                                Image(systemName: "arrow.up.left")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(Color(white: 0.2))
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
@@ -162,40 +202,75 @@ struct SearchView: View {
                     }
                 }
 
-                Text("Genres")
+                Text("Explorer par genre")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
 
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    genreTile("Action", Color(red: 0.85, green: 0.2, blue: 0.18))
-                    genreTile("Sci-Fi", Color(red: 0.1, green: 0.45, blue: 0.85))
-                    genreTile("Horreur", Color(red: 0.5, green: 0.12, blue: 0.6))
-                    genreTile("Comedie", Color(red: 0.9, green: 0.3, blue: 0.1))
-                    genreTile("Drame", Color(red: 0.0, green: 0.45, blue: 0.4))
-                    genreTile("Animation", Color(red: 0.9, green: 0.75, blue: 0.15))
+                    genreTile("Action", Color(red: 0.85, green: 0.2, blue: 0.18), "bolt.fill")
+                    genreTile("Sci-Fi", Color(red: 0.1, green: 0.45, blue: 0.85), "sparkles")
+                    genreTile("Horreur", Color(red: 0.5, green: 0.12, blue: 0.6), "theatermasks")
+                    genreTile("Comedie", Color(red: 0.9, green: 0.3, blue: 0.1), "face.smiling")
+                    genreTile("Drame", Color(red: 0.0, green: 0.45, blue: 0.4), "heart.fill")
+                    genreTile("Animation", Color(red: 0.9, green: 0.75, blue: 0.15), "wand.and.stars")
+                    genreTile("Romance", Color(red: 0.85, green: 0.2, blue: 0.5), "heart.circle.fill")
+                    genreTile("Thriller", Color(red: 0.3, green: 0.3, blue: 0.3), "eye.fill")
                 }
                 .padding(.horizontal, 16)
+
+                if !trendingItems.isEmpty {
+                    Text("Populaires")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+
+                    LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(trendingItems.prefix(9)) { media in
+                            Button { selectedMedia = media } label: {
+                                AsyncImage(url: media.posterURL) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().aspectRatio(2/3, contentMode: .fill)
+                                    } else {
+                                        ShimmerView()
+                                    }
+                                }
+                                .aspectRatio(2/3, contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
             }
             .padding(.top, 6)
             .padding(.bottom, 90)
         }
     }
 
-    private func genreTile(_ name: String, _ color: Color) -> some View {
+    private func genreTile(_ name: String, _ color: Color, _ icon: String) -> some View {
         Button {
             searchText = name
             doSearch()
         } label: {
-            Text(name)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .frame(height: 56)
-                .background(color.opacity(0.75))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 14))
+                    .foregroundColor(.white.opacity(0.9))
+                Text(name)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .frame(height: 52)
+            .background(
+                LinearGradient(colors: [color, color.opacity(0.6)], startPoint: .leading, endPoint: .trailing)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 8))
         }
     }
 
@@ -220,7 +295,7 @@ struct SearchView: View {
 
         if !recentSearches.contains(term) {
             recentSearches.insert(term, at: 0)
-            if recentSearches.count > 8 { recentSearches = Array(recentSearches.prefix(8)) }
+            if recentSearches.count > 10 { recentSearches = Array(recentSearches.prefix(10)) }
             UserDefaults.standard.set(recentSearches, forKey: "recentSearches")
         }
 
@@ -239,5 +314,10 @@ struct SearchView: View {
                 }
             }
         }
+    }
+
+    private func loadTrending() async {
+        guard trendingItems.isEmpty else { return }
+        trendingItems = (try? await NatiAPI.shared.fetchTrending(type: "movie")) ?? []
     }
 }

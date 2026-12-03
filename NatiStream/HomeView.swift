@@ -1,14 +1,46 @@
 import SwiftUI
 
+struct ShimmerView: View {
+    @State private var phase: CGFloat = -1
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(white: 0.08))
+            .overlay(
+                Rectangle()
+                    .fill(
+                        LinearGradient(
+                            colors: [.clear, Color.white.opacity(0.04), .clear],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .offset(x: phase * 300)
+            )
+            .clipped()
+            .onAppear {
+                withAnimation(.linear(duration: 1.3).repeatForever(autoreverses: false)) {
+                    phase = 1
+                }
+            }
+    }
+}
+
 struct HomeView: View {
     @State private var trendingMovies: [NatiMedia] = []
     @State private var trendingSeries: [NatiMedia] = []
     @State private var animes: [NatiMedia] = []
     @State private var actionMovies: [NatiMedia] = []
+    @State private var comedyMovies: [NatiMedia] = []
+    @State private var horrorMovies: [NatiMedia] = []
     @State private var selectedCategory = "movie"
     @State private var isLoading = true
     @State private var selectedMedia: NatiMedia?
     @State private var loadError = false
+    @State private var showRandomPick = false
+    @State private var randomMedia: NatiMedia?
+    @StateObject private var watchlist = WatchlistManager.shared
+    @StateObject private var continueWatching = ContinueWatchingManager.shared
     @EnvironmentObject var downloadManager: DownloadManager
 
     private let categories = [("Films", "movie"), ("Series", "tv"), ("Animes", "anime")]
@@ -19,7 +51,7 @@ struct HomeView: View {
                 Color.black.ignoresSafeArea()
 
                 if isLoading {
-                    loadingView
+                    shimmerHome
                 } else if loadError && trendingMovies.isEmpty {
                     errorView
                 } else {
@@ -28,10 +60,11 @@ struct HomeView: View {
                             header
                             categoryPills
                             heroSection
-                            carousels
+                            allCarousels
                         }
                         .padding(.bottom, 90)
                     }
+                    .refreshable { await loadContent() }
                 }
             }
             .navigationBarHidden(true)
@@ -39,6 +72,8 @@ struct HomeView: View {
             .sheet(item: $selectedMedia) { media in
                 MediaDetailView(media: media)
                     .environmentObject(downloadManager)
+                    .environmentObject(watchlist)
+                    .environmentObject(continueWatching)
             }
         }
     }
@@ -54,6 +89,14 @@ struct HomeView: View {
                     .foregroundColor(.white.opacity(0.9))
             }
             Spacer()
+            Button { pickRandom() } label: {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(8)
+                    .background(Color(white: 0.1))
+                    .clipShape(Circle())
+            }
             Circle()
                 .fill(Color(red: 0.9, green: 0.04, blue: 0.05))
                 .frame(width: 26, height: 26)
@@ -88,35 +131,6 @@ struct HomeView: View {
         .padding(.bottom, 6)
     }
 
-    private var loadingView: some View {
-        VStack(spacing: 14) {
-            ProgressView()
-                .tint(.white)
-                .scaleEffect(1.2)
-            Text("Chargement...")
-                .font(.system(size: 14))
-                .foregroundColor(Color(white: 0.4))
-        }
-    }
-
-    private var errorView: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 36))
-                .foregroundColor(Color(white: 0.3))
-            Text("Impossible de charger le catalogue")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(Color(white: 0.5))
-            Button("Reessayer") { Task { await loadContent() } }
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.black)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 10)
-                .background(Color.white)
-                .clipShape(Capsule())
-        }
-    }
-
     @ViewBuilder
     private var heroSection: some View {
         let items = currentList
@@ -127,8 +141,7 @@ struct HomeView: View {
                         if let image = phase.image {
                             image.resizable().aspectRatio(16/9, contentMode: .fit)
                         } else {
-                            Rectangle().fill(Color(white: 0.08))
-                                .aspectRatio(16/9, contentMode: .fit)
+                            ShimmerView().aspectRatio(16/9, contentMode: .fit)
                         }
                     }
 
@@ -173,17 +186,22 @@ struct HomeView: View {
                             .background(Color.white)
                             .clipShape(RoundedRectangle(cornerRadius: 5))
 
-                            HStack(spacing: 5) {
-                                Image(systemName: "info.circle")
-                                    .font(.system(size: 12))
-                                Text("Infos")
-                                    .font(.system(size: 14, weight: .semibold))
+                            Button {
+                                watchlist.toggle(featured)
+                                haptic(.light)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: watchlist.isInList(featured.tmdbId) ? "checkmark" : "plus")
+                                        .font(.system(size: 12))
+                                    Text("Ma liste")
+                                        .font(.system(size: 14, weight: .semibold))
+                                }
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+                                .background(Color.white.opacity(0.15))
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
                             }
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 9)
-                            .background(Color.white.opacity(0.15))
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
                         }
                     }
                     .padding(14)
@@ -203,18 +221,31 @@ struct HomeView: View {
         }
     }
 
-    private var carousels: some View {
+    private var allCarousels: some View {
         VStack(spacing: 20) {
+            if !continueWatching.items.isEmpty {
+                continueWatchingCarousel
+            }
+
+            if !watchlist.items.isEmpty {
+                carousel(title: "Ma liste", items: watchlist.mediaList())
+            }
+
             switch selectedCategory {
             case "tv":
+                top10Carousel(title: "Top 10 Series", items: Array(trendingSeries.prefix(10)))
                 carousel(title: "Series du moment", items: trendingSeries)
                 carousel(title: "Aussi en films", items: trendingMovies)
             case "anime":
+                top10Carousel(title: "Top 10 Animes", items: Array(animes.prefix(10)))
                 carousel(title: "Animes populaires", items: animes)
                 carousel(title: "Films tendances", items: trendingMovies)
             default:
+                top10Carousel(title: "Top 10 en France", items: Array(trendingMovies.prefix(10)))
                 carousel(title: "Tendances", items: trendingMovies)
                 carousel(title: "Action", items: actionMovies)
+                carousel(title: "Comedie", items: comedyMovies)
+                carousel(title: "Horreur & Thriller", items: horrorMovies)
                 carousel(title: "Series", items: trendingSeries)
                 if !animes.isEmpty {
                     carousel(title: "Animes", items: animes)
@@ -222,6 +253,118 @@ struct HomeView: View {
             }
         }
         .padding(.top, 14)
+    }
+
+    private var continueWatchingCarousel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Reprendre")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 10) {
+                    ForEach(continueWatching.items) { item in
+                        Button {
+                            let media = NatiMedia(
+                                tmdbId: item.tmdbId, title: item.title, originalTitle: nil,
+                                year: nil, releaseDate: nil, overview: nil, rating: nil,
+                                poster: item.poster, backdrop: item.backdrop,
+                                type: item.type, genreIds: nil
+                            )
+                            selectedMedia = media
+                        } label: {
+                            VStack(alignment: .leading, spacing: 0) {
+                                AsyncImage(url: item.backdropURL ?? item.posterURL) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().aspectRatio(16/9, contentMode: .fill)
+                                    } else {
+                                        ShimmerView()
+                                    }
+                                }
+                                .frame(width: 170, height: 96)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Rectangle().fill(Color(white: 0.2)).frame(height: 3)
+                                        Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                            .frame(width: geo.size.width * item.progress, height: 3)
+                                    }
+                                }
+                                .frame(height: 3)
+
+                                Text(item.title)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(Color(white: 0.5))
+                                    .lineLimit(1)
+                                    .padding(.top, 4)
+
+                                Text(item.remainingText)
+                                    .font(.system(size: 10))
+                                    .foregroundColor(Color(white: 0.3))
+                            }
+                            .frame(width: 170)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private func top10Carousel(title: String, items: [NatiMedia]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("TOP")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                Text("10")
+                    .font(.system(size: 14, weight: .heavy))
+                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                Text(title.replacingOccurrences(of: "Top 10 ", with: ""))
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 2) {
+                    ForEach(Array(items.enumerated()), id: \.element.tmdbId) { index, media in
+                        Button { selectedMedia = media } label: {
+                            HStack(alignment: .bottom, spacing: -8) {
+                                Text("\(index + 1)")
+                                    .font(.system(size: 72, weight: .heavy))
+                                    .foregroundStyle(
+                                        LinearGradient(
+                                            colors: index < 3
+                                                ? [Color(red: 0.9, green: 0.04, blue: 0.05), Color(red: 0.6, green: 0.02, blue: 0.03)]
+                                                : [Color(white: 0.25), Color(white: 0.1)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                    .frame(width: 50)
+                                    .offset(y: 8)
+
+                                AsyncImage(url: media.posterURL) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().aspectRatio(2/3, contentMode: .fill)
+                                    } else {
+                                        ShimmerView()
+                                    }
+                                }
+                                .frame(width: 100, height: 150)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
     }
 
     private func carousel(title: String, items: [NatiMedia]) -> some View {
@@ -244,30 +387,97 @@ struct HomeView: View {
 
     private func posterCard(_ media: NatiMedia) -> some View {
         Button { selectedMedia = media } label: {
-            AsyncImage(url: media.posterURL) { phase in
-                if let image = phase.image {
-                    image.resizable().aspectRatio(2/3, contentMode: .fill)
-                } else if phase.error != nil {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color(white: 0.1))
-                        .overlay(
-                            Image(systemName: "film")
-                                .font(.system(size: 18))
-                                .foregroundColor(Color(white: 0.2))
-                        )
-                } else {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color(white: 0.08))
+            ZStack(alignment: .topTrailing) {
+                AsyncImage(url: media.posterURL) { phase in
+                    if let image = phase.image {
+                        image.resizable().aspectRatio(2/3, contentMode: .fill)
+                    } else if phase.error != nil {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color(white: 0.1))
+                            .overlay(
+                                Image(systemName: "film")
+                                    .font(.system(size: 18))
+                                    .foregroundColor(Color(white: 0.2))
+                            )
+                    } else {
+                        ShimmerView()
+                    }
+                }
+                .frame(width: 110, height: 165)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                if watchlist.isInList(media.tmdbId) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(.white)
+                        .background(Circle().fill(Color.black.opacity(0.5)).padding(-2))
+                        .padding(4)
                 }
             }
-            .frame(width: 110, height: 165)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
     }
 
+    private var shimmerHome: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 0) {
+                ShimmerView()
+                    .aspectRatio(16/9, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal, 12)
+                    .padding(.top, 60)
+
+                VStack(spacing: 20) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: 8) {
+                            ShimmerView().frame(width: 120, height: 14).clipShape(RoundedRectangle(cornerRadius: 4)).padding(.horizontal, 16)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(0..<5, id: \.self) { _ in
+                                        ShimmerView().frame(width: 110, height: 165).clipShape(RoundedRectangle(cornerRadius: 6))
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 20)
+            }
+        }
+    }
+
+    private var errorView: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 36))
+                .foregroundColor(Color(white: 0.3))
+            Text("Impossible de charger le catalogue")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(Color(white: 0.5))
+            Button("Reessayer") { Task { await loadContent() } }
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(.black)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 10)
+                .background(Color.white)
+                .clipShape(Capsule())
+        }
+    }
+
+    private func pickRandom() {
+        haptic(.medium)
+        let all = trendingMovies + trendingSeries + animes + actionMovies
+        guard !all.isEmpty else { return }
+        selectedMedia = all.randomElement()
+    }
+
+    private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+
     private func loadContent() async {
-        isLoading = true
+        isLoading = trendingMovies.isEmpty
         loadError = false
 
         do {
@@ -281,14 +491,16 @@ struct HomeView: View {
             loadError = true
         }
 
-        // Load secondary content without blocking
         Task {
-            if let a = try? await NatiAPI.shared.fetchDiscover(type: "tv", genre: 16, lang: "ja") {
-                animes = a.results
-            }
-            if let act = try? await NatiAPI.shared.fetchDiscover(type: "movie", genre: 28) {
-                actionMovies = act.results
-            }
+            async let animesReq = NatiAPI.shared.fetchDiscover(type: "tv", genre: 16, lang: "ja")
+            async let actionReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 28)
+            async let comedyReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 35)
+            async let horrorReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 27)
+
+            if let a = try? await animesReq { animes = a.results }
+            if let act = try? await actionReq { actionMovies = act.results }
+            if let com = try? await comedyReq { comedyMovies = com.results }
+            if let hor = try? await horrorReq { horrorMovies = hor.results }
         }
 
         isLoading = false

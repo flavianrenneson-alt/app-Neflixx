@@ -4,6 +4,7 @@ import AVKit
 struct DownloadsView: View {
     @EnvironmentObject var downloadManager: DownloadManager
     @State private var playingMedia: DownloadedMedia?
+    @State private var showDeleteAll = false
 
     var body: some View {
         ZStack {
@@ -11,10 +12,22 @@ struct DownloadsView: View {
 
             VStack(spacing: 0) {
                 HStack {
-                    Text("Téléchargements")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundColor(.white)
+                    HStack(spacing: 0) {
+                        Text("NATI")
+                            .font(.system(size: 20, weight: .black))
+                            .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        Text("STREAM")
+                            .font(.system(size: 20, weight: .light))
+                            .foregroundColor(.white.opacity(0.9))
+                    }
                     Spacer()
+                    if !downloadManager.completedMedia.isEmpty {
+                        Button { showDeleteAll = true } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 14))
+                                .foregroundColor(Color(white: 0.4))
+                        }
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -25,25 +38,36 @@ struct DownloadsView: View {
                 if downloadManager.activeDownloads.isEmpty && downloadManager.completedMedia.isEmpty {
                     emptyState
                 } else {
-                    ScrollView {
+                    ScrollView(showsIndicators: false) {
                         LazyVStack(spacing: 0) {
                             if !downloadManager.activeDownloads.isEmpty {
-                                sectionHeader("En cours")
+                                sectionHeader("En cours (\(downloadManager.activeDownloads.count))")
                                 ForEach(downloadManager.activeDownloads) { dl in
                                     activeRow(dl)
                                 }
                             }
 
                             if !downloadManager.completedMedia.isEmpty {
-                                sectionHeader("Terminés")
+                                sectionHeader("Termines (\(downloadManager.completedMedia.count))")
                                 ForEach(downloadManager.completedMedia) { media in
                                     completedRow(media)
                                 }
                             }
                         }
+                        .padding(.bottom, 90)
                     }
                 }
             }
+        }
+        .alert("Tout supprimer ?", isPresented: $showDeleteAll) {
+            Button("Annuler", role: .cancel) {}
+            Button("Supprimer", role: .destructive) {
+                for media in downloadManager.completedMedia {
+                    downloadManager.deleteMedia(media)
+                }
+            }
+        } message: {
+            Text("Supprimer tous les telechargements ?")
         }
         .fullScreenCover(item: $playingMedia) { media in
             let url = downloadManager.localURL(for: media)
@@ -55,14 +79,32 @@ struct DownloadsView: View {
     private var storageBar: some View {
         let used = downloadManager.totalStorageUsed
         let label = ByteCountFormatter.string(fromByteCount: used, countStyle: .file)
-        return HStack(spacing: 8) {
-            Image(systemName: "internaldrive")
-                .foregroundColor(Color(white: 0.5))
-                .font(.system(size: 13))
-            Text("\(label) utilisés")
-                .font(.system(size: 13))
-                .foregroundColor(Color(white: 0.5))
-            Spacer()
+        return VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "internaldrive")
+                    .foregroundColor(Color(white: 0.5))
+                    .font(.system(size: 13))
+                Text("\(label) utilises")
+                    .font(.system(size: 13))
+                    .foregroundColor(Color(white: 0.5))
+                Spacer()
+                Text("\(downloadManager.completedMedia.count) fichiers")
+                    .font(.system(size: 12))
+                    .foregroundColor(Color(white: 0.3))
+            }
+
+            if used > 0 {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color(white: 0.1))
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                            .frame(width: min(geo.size.width, geo.size.width * CGFloat(used) / CGFloat(max(1, used + 500_000_000))))
+                    }
+                }
+                .frame(height: 3)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -73,11 +115,11 @@ struct DownloadsView: View {
             Spacer()
             Image(systemName: "arrow.down.circle")
                 .font(.system(size: 50))
-                .foregroundColor(Color(white: 0.2))
-            Text("Aucun téléchargement")
+                .foregroundColor(Color(white: 0.15))
+            Text("Aucun telechargement")
                 .font(.system(size: 17, weight: .medium))
                 .foregroundColor(Color(white: 0.4))
-            Text("Les films et séries téléchargés\napparaîtront ici")
+            Text("Les films et series telecharges\napparaitront ici")
                 .font(.system(size: 14))
                 .foregroundColor(Color(white: 0.3))
                 .multilineTextAlignment(.center)
@@ -88,9 +130,10 @@ struct DownloadsView: View {
     private func sectionHeader(_ title: String) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(Color(white: 0.5))
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(Color(white: 0.4))
                 .textCase(.uppercase)
+                .tracking(0.3)
             Spacer()
         }
         .padding(.horizontal, 16)
@@ -102,12 +145,12 @@ struct DownloadsView: View {
         HStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .stroke(Color(white: 0.2), lineWidth: 3)
-                    .frame(width: 40, height: 40)
+                    .stroke(Color(white: 0.15), lineWidth: 3)
+                    .frame(width: 44, height: 44)
                 Circle()
                     .trim(from: 0, to: CGFloat(dl.progress))
-                    .stroke(Color.red, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .frame(width: 40, height: 40)
+                    .stroke(Color(red: 0.9, green: 0.04, blue: 0.05), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .frame(width: 44, height: 44)
                     .rotationEffect(.degrees(-90))
                 Text("\(Int(dl.progress * 100))%")
                     .font(.system(size: 11, weight: .bold))
@@ -119,9 +162,14 @@ struct DownloadsView: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                Text(dl.type.rawValue)
-                    .font(.system(size: 12))
-                    .foregroundColor(Color(white: 0.5))
+                HStack(spacing: 4) {
+                    Text(dl.type.rawValue)
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.5))
+                    ProgressView()
+                        .tint(Color(white: 0.3))
+                        .scaleEffect(0.6)
+                }
             }
 
             Spacer()
@@ -131,7 +179,7 @@ struct DownloadsView: View {
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 22))
-                    .foregroundColor(Color(white: 0.4))
+                    .foregroundColor(Color(white: 0.3))
             }
         }
         .padding(.horizontal, 16)
@@ -140,12 +188,14 @@ struct DownloadsView: View {
 
     private func completedRow(_ media: DownloadedMedia) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: "film")
-                .font(.system(size: 20))
-                .foregroundColor(.red)
-                .frame(width: 40, height: 40)
-                .background(Color(white: 0.1))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color(white: 0.08))
+                    .frame(width: 60, height: 44)
+                Image(systemName: "play.fill")
+                    .font(.system(size: 16))
+                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+            }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(media.title)
@@ -172,7 +222,7 @@ struct DownloadsView: View {
             Button { downloadManager.deleteMedia(media) } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 16))
-                    .foregroundColor(Color(white: 0.4))
+                    .foregroundColor(Color(white: 0.3))
             }
         }
         .padding(.horizontal, 16)

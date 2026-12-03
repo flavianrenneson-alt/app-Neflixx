@@ -24,6 +24,7 @@ enum AppTab: Int, CaseIterable {
 
 struct ContentView: View {
     @State private var selectedTab: AppTab = .home
+    @EnvironmentObject var downloadManager: DownloadManager
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -55,13 +56,30 @@ struct ContentView: View {
                 }
                 .tag(AppTab.profile)
         }
-        .tint(.red)
+        .tint(Color(red: 0.9, green: 0.04, blue: 0.05))
         .onAppear {
             let appearance = UITabBarAppearance()
             appearance.configureWithOpaqueBackground()
-            appearance.backgroundColor = UIColor.black
+            appearance.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.06, alpha: 1)
+            appearance.shadowColor = .clear
+
+            let normal = UITabBarItemAppearance()
+            normal.normal.iconColor = UIColor(white: 0.35, alpha: 1)
+            normal.normal.titleTextAttributes = [.foregroundColor: UIColor(white: 0.35, alpha: 1)]
+            normal.selected.iconColor = UIColor.white
+            normal.selected.titleTextAttributes = [.foregroundColor: UIColor.white]
+
+            appearance.stackedLayoutAppearance = normal
+            appearance.inlineLayoutAppearance = normal
+            appearance.compactInlineLayoutAppearance = normal
+
             UITabBar.appearance().standardAppearance = appearance
             UITabBar.appearance().scrollEdgeAppearance = appearance
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openMedia)) { notification in
+            if notification.object is NatiMedia {
+                selectedTab = .home
+            }
         }
     }
 }

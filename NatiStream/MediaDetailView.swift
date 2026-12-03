@@ -10,12 +10,21 @@ struct MediaDetailView: View {
     @State private var showPlayer = false
     @State private var errorMessage: String?
     @State private var showToast = false
+    @State private var toastMessage = ""
+    @State private var selectedSeason = 1
+    @State private var selectedEpisode = 1
+    @State private var totalSeasons = 1
+    @State private var episodesPerSeason = 12
+    @State private var similarContent: [NatiMedia] = []
+    @State private var isLoadingSimilar = false
+    @StateObject private var watchlist = WatchlistManager.shared
+    @StateObject private var continueWatching = ContinueWatchingManager.shared
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     backdropSection
                     infoSection
@@ -33,6 +42,14 @@ struct MediaDetailView: View {
                             .clipShape(Circle())
                     }
                     Spacer()
+                    Button { shareMedia() } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(10)
+                            .background(Color.black.opacity(0.6))
+                            .clipShape(Circle())
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
@@ -45,7 +62,7 @@ struct MediaDetailView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundColor(.green)
-                        Text("Enregistrement lance")
+                        Text(toastMessage)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundColor(.white)
                     }
@@ -55,13 +72,14 @@ struct MediaDetailView: View {
                     .clipShape(Capsule())
                     .padding(.bottom, 30)
                 }
-                .transition(.opacity)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .task { await loadSimilar() }
         .fullScreenCover(isPresented: $showPlayer) {
             if let idx = selectedSourceIndex, idx < sources.count,
                let url = URL(string: sources[idx].url) {
-                PlayerView(videoURL: url, title: media.title, onDismiss: { showPlayer = false })
+                PlayerView(videoURL: url, title: media.title, media: media, sourceURL: sources[idx].url, onDismiss: { showPlayer = false })
                     .environmentObject(downloadManager)
             }
         }
@@ -73,8 +91,7 @@ struct MediaDetailView: View {
                 if let image = phase.image {
                     image.resizable().aspectRatio(16/9, contentMode: .fit)
                 } else {
-                    Rectangle().fill(Color(white: 0.08))
-                        .aspectRatio(16/9, contentMode: .fit)
+                    ShimmerView().aspectRatio(16/9, contentMode: .fit)
                 }
             }
 
@@ -125,7 +142,23 @@ struct MediaDetailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 3))
             }
 
-            // Lecture button
+            if let wp = continueWatching.getProgress(tmdbId: media.tmdbId) {
+                HStack(spacing: 0) {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(Color(white: 0.2))
+                            Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                .frame(width: geo.size.width * wp.progress)
+                        }
+                    }
+                    .frame(height: 3)
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                }
+                Text(wp.remainingText)
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(white: 0.4))
+            }
+
             Button { Task { await loadAndPlay() } } label: {
                 HStack(spacing: 6) {
                     if isLoadingSources {
@@ -133,7 +166,7 @@ struct MediaDetailView: View {
                     } else {
                         Image(systemName: "play.fill").font(.system(size: 14))
                     }
-                    Text(isLoadingSources ? "Recherche..." : "Lecture")
+                    Text(isLoadingSources ? "Recherche..." : continueWatching.getProgress(tmdbId: media.tmdbId) != nil ? "Reprendre" : "Lecture")
                         .font(.system(size: 15, weight: .bold))
                 }
                 .foregroundColor(.black)
@@ -144,18 +177,36 @@ struct MediaDetailView: View {
             }
             .disabled(isLoadingSources)
 
-            // Download button
-            Button { Task { await loadAndDownload() } } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.down.to.line").font(.system(size: 14))
-                    Text("Enregistrer")
-                        .font(.system(size: 14, weight: .semibold))
+            HStack(spacing: 20) {
+                actionButton(
+                    icon: watchlist.isInList(media.tmdbId) ? "checkmark" : "plus",
+                    label: "Ma liste"
+                ) {
+                    watchlist.toggle(media)
+                    haptic()
+                    showToastMsg(watchlist.isInList(media.tmdbId) ? "Ajoute a Ma liste" : "Retire de Ma liste")
                 }
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(Color(white: 0.1))
-                .clipShape(RoundedRectangle(cornerRadius: 5))
+
+                actionButton(icon: "arrow.down.to.line", label: "Enregistrer") {
+                    Task { await loadAndDownload() }
+                }
+
+                actionButton(icon: "hand.thumbsup", label: "J'aime") {
+                    haptic()
+                    showToastMsg("Note enregistree")
+                }
+
+                actionButton(icon: "square.and.arrow.up", label: "Partager") {
+                    shareMedia()
+                }
+            }
+            .padding(.vertical, 4)
+
+            if let overview = media.overview, !overview.isEmpty {
+                Text(overview)
+                    .font(.system(size: 13))
+                    .foregroundColor(Color(white: 0.55))
+                    .lineSpacing(3)
             }
 
             if let error = errorMessage {
@@ -164,65 +215,189 @@ struct MediaDetailView: View {
                     .foregroundColor(Color(red: 1, green: 0.4, blue: 0.4))
             }
 
-            // Source picker
-            if sources.count > 1 {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Sources disponibles")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white)
-                        .padding(.top, 4)
-
-                    ForEach(Array(sources.enumerated()), id: \.offset) { index, source in
-                        Button {
-                            selectedSourceIndex = index
-                            showPlayer = true
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "play.circle.fill")
-                                    .font(.system(size: 20))
-                                    .foregroundColor(index == 0 ? Color(red: 0.9, green: 0.04, blue: 0.05) : Color(white: 0.5))
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Source \(index + 1)")
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundColor(.white)
-                                    Text("\(source.host) · \(source.type.uppercased())")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(Color(white: 0.4))
-                                }
-
-                                Spacer()
-
-                                if index == 0 {
-                                    Text("Recommande")
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 3)
-                                        .background(Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.8))
-                                        .clipShape(Capsule())
-                                }
-                            }
-                            .padding(10)
-                            .background(Color(white: 0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+            if !media.isMovie {
+                seasonEpisodePicker
             }
 
-            if let overview = media.overview, !overview.isEmpty {
-                Text(overview)
-                    .font(.system(size: 13))
-                    .foregroundColor(Color(white: 0.55))
-                    .lineSpacing(3)
-                    .padding(.top, 6)
+            if sources.count > 1 {
+                sourcePicker
+            }
+
+            if !similarContent.isEmpty {
+                similarSection
             }
 
             Spacer().frame(height: 50)
         }
         .padding(.horizontal, 16)
+    }
+
+    private func actionButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 20))
+                    .foregroundColor(.white)
+                Text(label)
+                    .font(.system(size: 10))
+                    .foregroundColor(Color(white: 0.5))
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var seasonEpisodePicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Saisons et episodes")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.top, 6)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(1...max(1, totalSeasons), id: \.self) { season in
+                        Button {
+                            selectedSeason = season
+                            selectedEpisode = 1
+                            sources = []
+                        } label: {
+                            Text("S\(season)")
+                                .font(.system(size: 13, weight: selectedSeason == season ? .bold : .medium))
+                                .foregroundColor(selectedSeason == season ? .black : .white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(selectedSeason == season ? Color.white : Color(white: 0.1))
+                                .clipShape(Capsule())
+                        }
+                    }
+                }
+            }
+
+            LazyVStack(spacing: 0) {
+                ForEach(1...max(1, episodesPerSeason), id: \.self) { ep in
+                    Button {
+                        selectedEpisode = ep
+                        sources = []
+                        Task { await loadAndPlay() }
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 4)
+                                    .fill(Color(white: 0.08))
+                                    .frame(width: 100, height: 56)
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(.white.opacity(0.7))
+                            }
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Episode \(ep)")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.white)
+                                Text("S\(selectedSeason) E\(ep)")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(Color(white: 0.4))
+                            }
+
+                            Spacer()
+
+                            if selectedEpisode == ep {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                            }
+                        }
+                        .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.plain)
+
+                    if ep < episodesPerSeason {
+                        Divider().background(Color(white: 0.1))
+                    }
+                }
+            }
+        }
+    }
+
+    private var sourcePicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Sources disponibles")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.top, 4)
+
+            ForEach(Array(sources.enumerated()), id: \.offset) { index, source in
+                Button {
+                    selectedSourceIndex = index
+                    showPlayer = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "play.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(index == 0 ? Color(red: 0.9, green: 0.04, blue: 0.05) : Color(white: 0.5))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Source \(index + 1)")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(.white)
+                            Text("\(source.host) · \(source.type.uppercased())")
+                                .font(.system(size: 11))
+                                .foregroundColor(Color(white: 0.4))
+                        }
+
+                        Spacer()
+
+                        if index == 0 {
+                            Text("Recommande")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.8))
+                                .clipShape(Capsule())
+                        }
+                    }
+                    .padding(10)
+                    .background(Color(white: 0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var similarSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Titres similaires")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.top, 8)
+
+            LazyVGrid(columns: [
+                GridItem(.flexible(), spacing: 8),
+                GridItem(.flexible(), spacing: 8),
+                GridItem(.flexible(), spacing: 8)
+            ], spacing: 8) {
+                ForEach(similarContent) { item in
+                    Button {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            NotificationCenter.default.post(name: .openMedia, object: item)
+                        }
+                    } label: {
+                        AsyncImage(url: item.posterURL) { phase in
+                            if let image = phase.image {
+                                image.resizable().aspectRatio(2/3, contentMode: .fill)
+                            } else {
+                                ShimmerView()
+                            }
+                        }
+                        .aspectRatio(2/3, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     private func ensureSources() async -> Bool {
@@ -233,8 +408,8 @@ struct MediaDetailView: View {
             let fetched = try await NatiAPI.shared.fetchVideoSources(
                 tmdbId: media.tmdbId,
                 type: media.isMovie ? "movie" : "tv",
-                season: media.isMovie ? nil : 1,
-                episode: media.isMovie ? nil : 1
+                season: media.isMovie ? nil : selectedSeason,
+                episode: media.isMovie ? nil : selectedEpisode
             )
             sources = fetched
             if sources.isEmpty {
@@ -260,10 +435,42 @@ struct MediaDetailView: View {
            let url = URL(string: first.url) {
             let type: ContentType = media.isMovie ? .film : .serie
             downloadManager.startDownload(url: url, title: media.title, type: type)
-            withAnimation { showToast = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                withAnimation { showToast = false }
-            }
+            haptic()
+            showToastMsg("Enregistrement lance")
         }
     }
+
+    private func shareMedia() {
+        let text = "Regarde \"\(media.title)\" sur NatiStream !"
+        let av = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let root = scene.windows.first?.rootViewController {
+            root.present(av, animated: true)
+        }
+    }
+
+    private func loadSimilar() async {
+        guard similarContent.isEmpty else { return }
+        isLoadingSimilar = true
+        if let items = try? await NatiAPI.shared.fetchSimilar(tmdbId: media.tmdbId, type: media.isMovie ? "movie" : "tv") {
+            similarContent = items
+        }
+        isLoadingSimilar = false
+    }
+
+    private func haptic() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    private func showToastMsg(_ msg: String) {
+        toastMessage = msg
+        withAnimation(.easeInOut(duration: 0.3)) { showToast = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            withAnimation(.easeInOut(duration: 0.3)) { showToast = false }
+        }
+    }
+}
+
+extension Notification.Name {
+    static let openMedia = Notification.Name("openMedia")
 }

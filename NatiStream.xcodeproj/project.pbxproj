@@ -20,6 +20,8 @@
 		A10000011 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000011; };
 		A10000012 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000012; };
 		A10000013 /* NatiWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000013; };
+		A10000014 /* WatchlistManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000014; };
+		A10000015 /* ContinueWatchingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000015; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +38,8 @@
 		A20000011 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		A20000012 /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
 		A20000013 /* NatiWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NatiWebView.swift; sourceTree = "<group>"; };
+		A20000014 /* WatchlistManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlistManager.swift; sourceTree = "<group>"; };
+		A20000015 /* ContinueWatchingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWatchingManager.swift; sourceTree = "<group>"; };
 		A30000001 /* NatiStream.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NatiStream.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A30000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -74,6 +78,8 @@
 				A20000013 /* NatiWebView.swift */,
 				A20000010 /* DownloadManager.swift */,
 				A20000011 /* Models.swift */,
+				A20000014 /* WatchlistManager.swift */,
+				A20000015 /* ContinueWatchingManager.swift */,
 				A20000003 /* Assets.xcassets */,
 				A30000002 /* Info.plist */,
 			);
@@ -169,6 +175,8 @@
 				A10000011 /* Models.swift in Sources */,
 				A10000012 /* PlayerView.swift in Sources */,
 				A10000013 /* NatiWebView.swift in Sources */,
+				A10000014 /* WatchlistManager.swift in Sources */,
+				A10000015 /* ContinueWatchingManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

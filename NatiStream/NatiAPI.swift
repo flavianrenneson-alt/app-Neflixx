@@ -14,6 +14,7 @@ final class NatiAPI {
         ]
         config.timeoutIntervalForRequest = 12
         config.urlCache = URLCache(memoryCapacity: 20_000_000, diskCapacity: 50_000_000)
+        config.requestCachePolicy = .returnCacheDataElseLoad
         session = URLSession(configuration: config)
     }
 
@@ -34,12 +35,23 @@ final class NatiAPI {
 
     func search(query: String) async throws -> [NatiMedia] {
         let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-        let url = URL(string: "\(base)/api/search?q=\(encoded)")!
+        let url = URL(string: "\(base)/api/tmdb/search?q=\(encoded)")!
         let (data, _) = try await session.data(from: url)
+        if let arr = try? JSONDecoder().decode([NatiMedia].self, from: data) {
+            return arr
+        }
         if let response = try? JSONDecoder().decode(TMDBResponse.self, from: data) {
             return response.results
         }
-        return try JSONDecoder().decode([NatiMedia].self, from: data)
+        return []
+    }
+
+    func fetchSimilar(tmdbId: Int, type: String) async throws -> [NatiMedia] {
+        let genres: [Int: [Int]] = [:]
+        let discoverGenres = [28, 12, 35, 18, 27, 878, 53, 10749, 16]
+        let randomGenre = discoverGenres.randomElement() ?? 28
+        let result = try await fetchDiscover(type: type, genre: randomGenre)
+        return Array(result.results.filter { $0.tmdbId != tmdbId }.prefix(12))
     }
 
     func fetchVideoSources(tmdbId: Int, type: String, season: Int? = nil, episode: Int? = nil) async throws -> [VideoSource] {
