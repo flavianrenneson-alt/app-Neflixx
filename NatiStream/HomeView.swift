@@ -24,8 +24,8 @@ struct HomeView: View {
                         Spacer()
                         HStack {
                             Spacer()
-                            downloadFAB
-                                .padding(.trailing, 20)
+                            videoActions
+                                .padding(.trailing, 16)
                                 .padding(.bottom, 90)
                         }
                     }
@@ -54,45 +54,56 @@ struct HomeView: View {
         HStack(alignment: .center) {
             HStack(spacing: 0) {
                 Text("NATI")
-                    .font(.system(size: 24, weight: .black))
-                    .foregroundColor(Color(red: 0.9, green: 0.1, blue: 0.1))
+                    .font(.system(size: 22, weight: .black))
+                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
                 Text("STREAM")
-                    .font(.system(size: 24, weight: .light))
+                    .font(.system(size: 22, weight: .light))
                     .foregroundColor(.white.opacity(0.9))
             }
 
             Spacer()
 
+            if !webStore.videoResolution.isEmpty {
+                Text(webStore.videoResolution)
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.8))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .padding(.trailing, 6)
+            }
+
             Button(action: { webStore.goBack() }) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(Color(white: 0.7))
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(Color(white: 0.6))
+                    .frame(width: 32, height: 32)
             }
-            .padding(.trailing, 8)
 
             Button(action: { webStore.reload() }) {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(Color(white: 0.7))
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(Color(white: 0.6))
+                    .frame(width: 32, height: 32)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .background(Color.black)
     }
 
-    private var downloadFAB: some View {
-        HStack(spacing: 8) {
-            Button(action: {
-                showPlayer = true
-            }) {
+    private var videoActions: some View {
+        VStack(spacing: 8) {
+            Button(action: { showPlayer = true }) {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill")
-                    Text("4K")
+                        .font(.system(size: 13))
+                    Text("Lecture HD")
                         .font(.system(size: 13, weight: .bold))
                 }
                 .foregroundColor(.black)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .background(Color.white)
                 .clipShape(Capsule())
@@ -101,25 +112,25 @@ struct HomeView: View {
             Button(action: { triggerDownload() }) {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.down.to.line.compact")
-                        .font(.system(size: 14, weight: .bold))
-                    Text("Télécharger")
+                        .font(.system(size: 13, weight: .bold))
+                    Text("Enregistrer")
                         .font(.system(size: 13, weight: .semibold))
                 }
                 .foregroundColor(.white)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .background(Color(red: 0.85, green: 0.08, blue: 0.08))
                 .clipShape(Capsule())
             }
         }
-        .shadow(color: .black.opacity(0.6), radius: 10, y: 4)
+        .shadow(color: .black.opacity(0.7), radius: 12, y: 4)
     }
 
     private var toastBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundColor(.green)
-            Text("Téléchargement lancé")
+            Text("Enregistrement lance")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.white)
         }

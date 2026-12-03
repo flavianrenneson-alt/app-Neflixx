@@ -104,8 +104,9 @@ struct ProfileView: View {
                 showWebProfile = true
             }
             menuRow(icon: "bell", title: "Notifications") {}
-            menuRow(icon: "shield.checkered", title: "Bloqueur de pubs") {}
-            menuRow(icon: "gear", title: "Paramètres") {}
+            menuRow(icon: "shield.checkered", title: "Bloqueur de pubs", detail: "VIP Actif") {}
+            menuRow(icon: "film", title: "Qualite video", detail: "1080p Max") {}
+            menuRow(icon: "gear", title: "Parametres") {}
             menuRow(icon: "info.circle", title: "À propos") {}
         }
         .background(Color(white: 0.06))
@@ -113,7 +114,7 @@ struct ProfileView: View {
         .padding(.horizontal, 16)
     }
 
-    private func menuRow(icon: String, title: String, action: @escaping () -> Void) -> some View {
+    private func menuRow(icon: String, title: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: icon)
@@ -124,9 +125,15 @@ struct ProfileView: View {
                     .font(.system(size: 16))
                     .foregroundColor(.white)
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(Color(white: 0.3))
+                if let detail = detail {
+                    Text(detail)
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(red: 0.3, green: 0.8, blue: 0.4))
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(Color(white: 0.3))
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)

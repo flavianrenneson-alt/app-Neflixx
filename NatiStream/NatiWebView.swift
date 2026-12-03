@@ -4,6 +4,8 @@ import WebKit
 class WebViewStore: ObservableObject {
     @Published var detectedVideoURL: URL?
     @Published var pageTitle: String = ""
+    @Published var mediaTitle: String = ""
+    @Published var videoResolution: String = ""
     var webView: WKWebView?
 
     func goBack() { webView?.goBack() }
@@ -31,16 +33,8 @@ struct NatiWebView: UIViewRepresentable {
         "amazon-adsystem.com", "media.net", "criteo.com", "criteo.net",
         "smartadserver.com", "pubmatic.com", "openx.net", "rubiconproject.com",
         "adsterra.com", "a-ads.com", "bitmedia.io",
-        "coinzilla.com", "cointraffic.io",
-    ]
-
-    private static let adURLPatterns: [String] = [
-        "/ads/", "/ad/", "/adserver", "/adclick",
-        "/banner", "/popup", "/popunder",
-        "doubleclick", "googlesyndication",
-        "/prebid", "/vast/", "/vpaid/",
-        "track.php", "click.php", "redirect.php",
-        "/pub/", "/publicite", "smartadserver",
+        "monetag.com", "profitablegatecpm.com", "highcpmrevenuegate.com",
+        "highrevenuenetwork.com", "surfrivalry.com", "acscdn.com",
     ]
 
     private static var contentRuleJSON: String {
@@ -48,13 +42,6 @@ struct NatiWebView: UIViewRepresentable {
         for domain in adDomains {
             rules.append([
                 "trigger": ["url-filter": ".*", "if-domain": ["*.\(domain)"]],
-                "action": ["type": "block"]
-            ])
-        }
-        for pattern in adURLPatterns {
-            let escaped = NSRegularExpression.escapedPattern(for: pattern)
-            rules.append([
-                "trigger": ["url-filter": escaped],
                 "action": ["type": "block"]
             ])
         }
@@ -72,10 +59,36 @@ struct NatiWebView: UIViewRepresentable {
         if (window.__natiInjected) return;
         window.__natiInjected = true;
 
+        // === VIP SPOOF — bypass ad-gate ===
+        function spoofVIP() {
+            if (window.NsVip) {
+                window.NsVip.active = function() { return true; };
+                window.NsVip.known = function() { return true; };
+            }
+        }
+        spoofVIP();
+        // Re-spoof after any script might reset it
+        setInterval(spoofVIP, 500);
+
+        // === Hide ad-gate immediately ===
+        function hideAdGate() {
+            var gate = document.getElementById('adGate');
+            if (gate) {
+                gate.style.display = 'none';
+                gate.style.visibility = 'hidden';
+                gate.style.opacity = '0';
+                gate.style.pointerEvents = 'none';
+            }
+            var adMini = document.getElementById('adMini');
+            if (adMini) adMini.style.display = 'none';
+        }
+        hideAdGate();
+        setInterval(hideAdGate, 1000);
+
+        // === Block popups and redirects ===
         window.open = function() { return null; };
         window.alert = function() {};
         window.confirm = function() { return false; };
-        window.prompt = function() { return null; };
 
         if (window.Notification) {
             window.Notification.requestPermission = function() {
@@ -83,6 +96,7 @@ struct NatiWebView: UIViewRepresentable {
             };
         }
 
+        // === Block external link clicks ===
         document.addEventListener('click', function(e) {
             var t = e.target;
             while (t && t !== document) {
@@ -98,40 +112,25 @@ struct NatiWebView: UIViewRepresentable {
             }
         }, true);
 
+        // === CSS cleanup ===
         var style = document.createElement('style');
         style.textContent = `
-            body, html { background: #000 !important; }
-            .ads, .ad, .ad-container, [class*="pub"], [class*="advert"],
-            [class*="banner-ad"], [id*="ad-"], [id*="ads-"],
-            iframe[src*="ad"], iframe[src*="pop"], iframe[src*="banner"],
-            .popup, .popover, [class*="popup"],
-            [class*="cookie"], [class*="consent"],
+            .ad-gate, .ad-card, .ad-mini, .ad-btn,
+            #adGate, #adMini, #adFrame, #adFrame2, #adFrame3,
+            [class*="advert"], [class*="banner-ad"],
+            iframe.ad-btn,
             div[style*="z-index: 9999"], div[style*="z-index:9999"],
-            div[style*="z-index: 99999"], div[style*="z-index:99999"],
+            div[style*="z-index: 99999"] { display: none !important; visibility: hidden !important; }
             ::-webkit-scrollbar { display: none !important; }
         `;
         document.head.appendChild(style);
 
-        function cleanAds() {
-            document.querySelectorAll('div').forEach(function(div) {
-                var s = window.getComputedStyle(div);
-                var z = parseInt(s.zIndex);
-                if (z > 9000 && s.position === 'fixed') {
-                    var r = div.getBoundingClientRect();
-                    if (r.width > window.innerWidth * 0.5 && r.height > window.innerHeight * 0.3) {
-                        div.remove();
-                    }
-                }
-            });
-        }
-        setInterval(cleanAds, 3000);
-
+        // === Intercept network for video URLs ===
         var origXHR = XMLHttpRequest.prototype.open;
         XMLHttpRequest.prototype.open = function(method, url) {
             if (typeof url === 'string') {
                 var l = url.toLowerCase();
-                if (l.includes('.m3u8') || l.includes('.mp4') || l.includes('.mkv') ||
-                    l.includes('.webm') || l.includes('/manifest') || l.includes('/playlist')) {
+                if (l.includes('.m3u8') || l.includes('.mp4') || l.includes('.mkv') || l.includes('.webm')) {
                     window.webkit.messageHandlers.nati.postMessage({t:'video', url:url});
                 }
             }
@@ -143,27 +142,95 @@ struct NatiWebView: UIViewRepresentable {
             var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
             if (url) {
                 var l = url.toLowerCase();
-                if (l.includes('.m3u8') || l.includes('.mp4') || l.includes('.mkv') ||
-                    l.includes('.webm') || l.includes('/manifest') || l.includes('/playlist')) {
+                if (l.includes('.m3u8') || l.includes('.mp4') || l.includes('.mkv') || l.includes('.webm')) {
                     window.webkit.messageHandlers.nati.postMessage({t:'video', url:url});
                 }
             }
             return origFetch.apply(this, arguments);
         };
 
+        // === Intercept EventSource for stream sources ===
+        var origES = window.EventSource;
+        window.EventSource = function(url, opts) {
+            var es = new origES(url, opts);
+            var origAdd = es.addEventListener.bind(es);
+            es.addEventListener = function(type, fn) {
+                if (type === 'sources') {
+                    origAdd(type, function(e) {
+                        try {
+                            var sources = JSON.parse(e.data);
+                            sources.forEach(function(s) {
+                                if (s.url) {
+                                    window.webkit.messageHandlers.nati.postMessage({t:'video', url:s.url, host:s.host||'', type:s.type||''});
+                                }
+                            });
+                        } catch(ex) {}
+                        fn(e);
+                    });
+                } else {
+                    origAdd(type, fn);
+                }
+            };
+            return es;
+        };
+        window.EventSource.CONNECTING = origES.CONNECTING;
+        window.EventSource.OPEN = origES.OPEN;
+        window.EventSource.CLOSED = origES.CLOSED;
+
+        // === Detect video elements ===
         function findVideos() {
             document.querySelectorAll('video, source').forEach(function(el) {
                 var src = el.src || el.currentSrc;
-                if (src && src.length > 10) {
+                if (src && src.length > 10 && !src.startsWith('blob:')) {
                     window.webkit.messageHandlers.nati.postMessage({t:'video', url:src});
                 }
             });
+            // Report video resolution
+            var v = document.querySelector('video');
+            if (v && v.videoWidth > 0) {
+                window.webkit.messageHandlers.nati.postMessage({t:'resolution', w:v.videoWidth, h:v.videoHeight});
+            }
         }
-        new MutationObserver(function() { findVideos(); })
-            .observe(document.body || document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['src']});
-        setInterval(findVideos, 4000);
 
+        new MutationObserver(function(mutations) {
+            hideAdGate();
+            spoofVIP();
+            findVideos();
+            // Remove ad iframes added dynamically
+            mutations.forEach(function(m) {
+                m.addedNodes.forEach(function(n) {
+                    if (n.nodeType === 1) {
+                        var cls = (n.className || '').toString();
+                        if (cls.includes('ad-gate') || cls.includes('ad-card') || cls.includes('ad-btn') || n.id === 'adGate') {
+                            n.style.display = 'none';
+                        }
+                        if (n.tagName === 'IFRAME' && cls.includes('ad-btn')) {
+                            n.remove();
+                        }
+                    }
+                });
+            });
+        }).observe(document.body || document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['src','class']});
+
+        setInterval(findVideos, 3000);
+
+        // === Report title ===
         window.webkit.messageHandlers.nati.postMessage({t:'title', title:document.title});
+
+        // === Force HLS to pick highest quality ===
+        function forceMaxQuality() {
+            if (window.hls && window.hls.levels && window.hls.levels.length > 1) {
+                var maxLevel = 0;
+                var maxHeight = 0;
+                window.hls.levels.forEach(function(l, i) {
+                    if (l.height > maxHeight) { maxHeight = l.height; maxLevel = i; }
+                });
+                window.hls.currentLevel = maxLevel;
+                window.hls.loadLevel = maxLevel;
+                window.webkit.messageHandlers.nati.postMessage({t:'resolution', w:window.hls.levels[maxLevel].width || 0, h:maxHeight});
+            }
+        }
+        setInterval(forceMaxQuality, 5000);
     })();
     """
 
@@ -226,6 +293,7 @@ struct NatiWebView: UIViewRepresentable {
             "popcash.net", "propellerads.com", "exoclick.com",
             "trafficjunky.com", "clickadu.com", "adsterra.com",
             "criteo.com", "criteo.net", "pubmatic.com", "openx.net",
+            "monetag.com", "profitablegatecpm.com",
         ])
 
         init(store: WebViewStore) {
@@ -236,10 +304,20 @@ struct NatiWebView: UIViewRepresentable {
             guard let body = message.body as? [String: Any],
                   let type = body["t"] as? String else { return }
             DispatchQueue.main.async {
-                if type == "video", let urlStr = body["url"] as? String, let url = URL(string: urlStr) {
-                    self.store.detectedVideoURL = url
-                } else if type == "title", let title = body["title"] as? String {
-                    self.store.pageTitle = title
+                switch type {
+                case "video":
+                    if let urlStr = body["url"] as? String, let url = URL(string: urlStr) {
+                        self.store.detectedVideoURL = url
+                    }
+                case "title":
+                    if let title = body["title"] as? String {
+                        self.store.pageTitle = title
+                    }
+                case "resolution":
+                    if let w = body["w"] as? Int, let h = body["h"] as? Int {
+                        self.store.videoResolution = "\(w)x\(h)"
+                    }
+                default: break
                 }
             }
         }
@@ -251,8 +329,6 @@ struct NatiWebView: UIViewRepresentable {
             }
 
             let host = url.host?.lowercased() ?? ""
-            let urlStr = url.absoluteString.lowercased()
-
             for blocked in blockedHosts {
                 if host.contains(blocked) {
                     decisionHandler(.cancel)
@@ -260,6 +336,7 @@ struct NatiWebView: UIViewRepresentable {
                 }
             }
 
+            let urlStr = url.absoluteString.lowercased()
             if urlStr.hasPrefix("intent:") || urlStr.hasPrefix("market:") || urlStr.hasPrefix("fb:") {
                 decisionHandler(.cancel)
                 return
@@ -276,7 +353,7 @@ struct NatiWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let url = navigationAction.request.url {
                 let host = url.host?.lowercased() ?? ""
-                if host.contains("natistream.fr") || host.contains("player") || host.contains("embed") {
+                if host.contains("natistream.fr") {
                     webView.load(navigationAction.request)
                 }
             }
