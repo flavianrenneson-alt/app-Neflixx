@@ -47,10 +47,15 @@ final class NatiAPI {
     }
 
     func fetchSimilar(tmdbId: Int, type: String) async throws -> [NatiMedia] {
-        let discoverGenres = [28, 12, 35, 18, 27, 878, 53, 10749, 16]
-        let randomGenre = discoverGenres.randomElement() ?? 28
-        let result = try await fetchDiscover(type: type, genre: randomGenre)
-        return Array(result.results.filter { $0.tmdbId != tmdbId }.prefix(12))
+        let url = URL(string: "\(base)/api/tmdb/similar/\(type)/\(tmdbId)")!
+        let (data, _) = try await session.data(from: url)
+        if let arr = try? JSONDecoder().decode([NatiMedia].self, from: data) {
+            return arr
+        }
+        if let response = try? JSONDecoder().decode(TMDBResponse.self, from: data) {
+            return response.results
+        }
+        return []
     }
 
     func fetchVideoSources(tmdbId: Int, type: String, season: Int? = nil, episode: Int? = nil) async throws -> [VideoSource] {
@@ -96,6 +101,7 @@ final class NatiAPI {
         request.setValue("https://natistream.fr/", forHTTPHeaderField: "Referer")
         request.setValue("https://natistream.fr", forHTTPHeaderField: "Origin")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 30
 
         let (bytes, _) = try await session.bytes(for: request)
@@ -126,9 +132,6 @@ final class NatiAPI {
                     if let jsonData = dataBuffer.data(using: .utf8),
                        let items = try? JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] {
                         for item in items {
-                            let blocked = item["blocked"] as? Bool ?? false
-                            if blocked { continue }
-
                             if let itemUrl = item["url"] as? String, !itemUrl.isEmpty {
                                 let src = VideoSource(
                                     url: itemUrl,
