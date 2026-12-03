@@ -131,8 +131,12 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
         if #available(iOS 16.0, *) {
             controller.allowsVideoFrameAnalysis = true
             controller.speeds = [
-                .init(rate: 0.5), .init(rate: 0.75), .init(rate: 1.0),
-                .init(rate: 1.25), .init(rate: 1.5), .init(rate: 2.0)
+                .init(rate: 0.5, localizedName: "0.5x"),
+                .init(rate: 0.75, localizedName: "0.75x"),
+                .init(rate: 1.0, localizedName: "Normal"),
+                .init(rate: 1.25, localizedName: "1.25x"),
+                .init(rate: 1.5, localizedName: "1.5x"),
+                .init(rate: 2.0, localizedName: "2x")
             ]
         }
 

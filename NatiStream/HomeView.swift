@@ -77,18 +77,14 @@ struct HomeView: View {
     private var header: some View {
         HStack(alignment: .center) {
             // Logo NatiStream
-            Text("NATI")
-                .font(.system(size: 24, weight: .black, design: .default))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [Color(red: 0.9, green: 0.1, blue: 0.1), Color(red: 0.8, green: 0.05, blue: 0.05)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-            + Text("STREAM")
-                .font(.system(size: 24, weight: .light, design: .default))
-                .foregroundColor(.white.opacity(0.9))
+            HStack(spacing: 0) {
+                Text("NATI")
+                    .font(.system(size: 24, weight: .black, design: .default))
+                    .foregroundColor(Color(red: 0.9, green: 0.1, blue: 0.1))
+                Text("STREAM")
+                    .font(.system(size: 24, weight: .light, design: .default))
+                    .foregroundColor(.white.opacity(0.9))
+            }
 
             Spacer()
 

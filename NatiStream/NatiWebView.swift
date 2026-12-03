@@ -513,7 +513,6 @@ struct NatiWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
             if let response = navigationResponse.response as? HTTPURLResponse {
-                let url = response.url?.absoluteString.lowercased() ?? ""
                 // Bloquer les redirections vers des pages de pub
                 if response.statusCode == 302 || response.statusCode == 301 {
                     let location = response.value(forHTTPHeaderField: "Location")?.lowercased() ?? ""

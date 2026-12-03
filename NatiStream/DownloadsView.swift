@@ -145,7 +145,7 @@ struct DownloadsView: View {
                     .fill(Color(white: 0.1))
                     .frame(width: 110, height: 64)
 
-                if let error = item.error {
+                if item.error != nil {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundColor(.red.opacity(0.8))
                         .font(.system(size: 20))
