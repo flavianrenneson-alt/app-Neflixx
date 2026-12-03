@@ -1,0 +1,52 @@
+name: Build NatiStream IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 15
+        run: sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build archive
+        run: |
+          xcodebuild archive \
+            -project NatiStream.xcodeproj \
+            -scheme NatiStream \
+            -configuration Release \
+            -archivePath build/NatiStream.xcarchive \
+            -destination "generic/platform=iOS" \
+            -allowProvisioningUpdates \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER=""
+
+      - name: Create IPA from archive
+        run: |
+          mkdir -p build/Payload
+          cp -r build/NatiStream.xcarchive/Products/Applications/NatiStream.app build/Payload/
+          cd build
+          zip -r NatiStream.ipa Payload
+          ls -lh NatiStream.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NatiStream-IPA
+          path: build/NatiStream.ipa
+          retention-days: 90
