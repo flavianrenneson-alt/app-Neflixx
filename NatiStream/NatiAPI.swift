@@ -4,6 +4,7 @@ final class NatiAPI {
     static let shared = NatiAPI()
     private let base = "https://natistream.fr"
     private let session: URLSession
+    private let sourceSession: URLSession
 
     private init() {
         let config = URLSessionConfiguration.default
@@ -16,6 +17,12 @@ final class NatiAPI {
         config.urlCache = URLCache(memoryCapacity: 20_000_000, diskCapacity: 50_000_000)
         config.requestCachePolicy = .returnCacheDataElseLoad
         session = URLSession(configuration: config)
+
+        let sourceConfig = URLSessionConfiguration.default
+        sourceConfig.httpAdditionalHeaders = config.httpAdditionalHeaders
+        sourceConfig.timeoutIntervalForRequest = 35
+        sourceConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
+        sourceSession = URLSession(configuration: sourceConfig)
     }
 
     func fetchTrending(type: String) async throws -> [NatiMedia] {
@@ -101,60 +108,66 @@ final class NatiAPI {
         request.setValue("https://natistream.fr/", forHTTPHeaderField: "Referer")
         request.setValue("https://natistream.fr", forHTTPHeaderField: "Origin")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = 30
 
-        let (bytes, _) = try await session.bytes(for: request)
+        let (data, _) = try await sourceSession.data(for: request)
+        guard let text = String(data: data, encoding: .utf8) else {
+            return SourcePageResult(sources: [], hasMore: false, next: nil)
+        }
+
+        return parseSSE(text)
+    }
+
+    private func parseSSE(_ text: String) -> SourcePageResult {
         var sources: [VideoSource] = []
-        var currentEvent = ""
-        var dataBuffer = ""
-        var done = false
         var hasMore = false
         var nextVal: Int? = nil
 
-        for try await line in bytes.lines {
-            if done { break }
+        let blocks = text.components(separatedBy: "\n\n")
+        for block in blocks {
+            let lines = block.components(separatedBy: "\n")
+            var eventName = ""
+            var dataStr = ""
 
-            if line.hasPrefix("event:") {
-                let evt = line.replacingOccurrences(of: "event:", with: "").trimmingCharacters(in: .whitespaces)
-                if evt == "done" || evt == "end" || evt == "error" {
-                    currentEvent = evt
-                    dataBuffer = ""
-                    if evt == "error" { done = true }
-                    continue
+            for line in lines {
+                if line.hasPrefix("event:") {
+                    eventName = String(line.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+                } else if line.hasPrefix("data:") {
+                    let val = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                    dataStr += val
                 }
-                currentEvent = evt
-                dataBuffer = ""
-            } else if line.hasPrefix("data:") {
-                dataBuffer += line.replacingOccurrences(of: "data:", with: "").trimmingCharacters(in: .whitespaces)
-            } else if line.isEmpty {
-                if currentEvent == "sources" && !dataBuffer.isEmpty {
-                    if let jsonData = dataBuffer.data(using: .utf8),
-                       let items = try? JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] {
-                        for item in items {
-                            if let itemUrl = item["url"] as? String, !itemUrl.isEmpty {
-                                let src = VideoSource(
-                                    url: itemUrl,
-                                    type: item["type"] as? String ?? "unknown",
-                                    host: item["host"] as? String ?? (item["server"] as? Int).map { "Serveur \($0)" } ?? "",
-                                    title: item["title"] as? String ?? "",
-                                    quality: item["quality"] as? String ?? "",
-                                    language: item["language"] as? String ?? ""
-                                )
-                                sources.append(src)
+            }
+
+            if eventName == "sources" && !dataStr.isEmpty {
+                if let jsonData = dataStr.data(using: .utf8),
+                   let items = try? JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] {
+                    for item in items {
+                        if let itemUrl = item["url"] as? String, !itemUrl.isEmpty {
+                            let serverStr: String
+                            if let host = item["host"] as? String, !host.isEmpty {
+                                serverStr = host
+                            } else if let server = item["server"] as? Int {
+                                serverStr = "Serveur \(server)"
+                            } else {
+                                serverStr = ""
                             }
+                            let src = VideoSource(
+                                url: itemUrl,
+                                type: item["type"] as? String ?? "unknown",
+                                host: serverStr,
+                                title: item["title"] as? String ?? "",
+                                quality: item["quality"] as? String ?? "",
+                                language: item["language"] as? String ?? ""
+                            )
+                            sources.append(src)
                         }
                     }
-                } else if (currentEvent == "done" || currentEvent == "end") && !dataBuffer.isEmpty {
-                    if let jsonData = dataBuffer.data(using: .utf8),
-                       let doneObj = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] {
-                        hasMore = doneObj["hasMore"] as? Bool ?? false
-                        nextVal = doneObj["next"] as? Int
-                    }
-                    done = true
                 }
-                currentEvent = ""
-                dataBuffer = ""
+            } else if eventName == "done" && !dataStr.isEmpty {
+                if let jsonData = dataStr.data(using: .utf8),
+                   let obj = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] {
+                    hasMore = obj["hasMore"] as? Bool ?? false
+                    nextVal = obj["next"] as? Int
+                }
             }
         }
 
