@@ -1,12 +1,9 @@
 import SwiftUI
-import WebKit
 
 struct BrowseView: View {
+    @StateObject private var webStore = WebViewStore()
     @State private var selectedCategory: ContentType = .film
-    @State private var detectedVideoURL: URL?
-    @State private var webView: WKWebView?
-    @State private var currentTitle = ""
-    @State private var showDownloadToast = false
+    @State private var showToast = false
     @EnvironmentObject var downloadManager: DownloadManager
 
     private let baseURL = URL(string: "https://natistream.fr")!
@@ -16,7 +13,6 @@ struct BrowseView: View {
             Color.black.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Header
                 HStack {
                     Text("Explorer")
                         .font(.system(size: 22, weight: .bold))
@@ -27,24 +23,12 @@ struct BrowseView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 4)
 
-                // Catégories Netflix-style
                 categoryPicker
 
-                // WebView
-                NatiWebView(
-                    url: baseURL,
-                    onVideoDetected: { url in
-                        withAnimation { detectedVideoURL = url }
-                    },
-                    onTitleChange: { title in
-                        currentTitle = title
-                    },
-                    webViewRef: $webView
-                )
+                NatiWebView(url: baseURL, store: webStore)
             }
 
-            // FAB téléchargement
-            if detectedVideoURL != nil {
+            if webStore.detectedVideoURL != nil {
                 VStack {
                     Spacer()
                     HStack {
@@ -52,7 +36,7 @@ struct BrowseView: View {
                         Button(action: { triggerDownload() }) {
                             Image(systemName: "arrow.down.circle.fill")
                                 .font(.system(size: 48))
-                                .foregroundStyle(.white, Color.red)
+                                .foregroundColor(.red)
                                 .shadow(color: .red.opacity(0.4), radius: 12)
                         }
                         .padding(.trailing, 20)
@@ -61,23 +45,18 @@ struct BrowseView: View {
                 }
             }
 
-            if showDownloadToast {
+            if showToast {
                 VStack {
                     Spacer()
                     HStack(spacing: 10) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(.green)
-                        Text("Téléchargement lancé")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.white)
+                        Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+                        Text("Téléchargement lancé").font(.system(size: 14, weight: .medium)).foregroundColor(.white)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Capsule())
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .background(Color(white: 0.15)).clipShape(Capsule())
                     .padding(.bottom, 160)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                .transition(.opacity)
             }
         }
     }
@@ -87,48 +66,20 @@ struct BrowseView: View {
             HStack(spacing: 10) {
                 ForEach(ContentType.allCases, id: \.self) { type in
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            selectedCategory = type
-                        }
-                        navigateToCategory(type)
+                        withAnimation(.easeInOut(duration: 0.2)) { selectedCategory = type }
+                        navigateTo(type)
                     } label: {
                         Text(type.rawValue)
                             .font(.system(size: 13, weight: selectedCategory == type ? .bold : .medium))
                             .foregroundColor(selectedCategory == type ? .black : .white.opacity(0.85))
                             .padding(.horizontal, 18)
                             .padding(.vertical, 9)
-                            .background(
-                                selectedCategory == type
-                                ? Color.white
-                                : Color.white.opacity(0.08)
-                            )
+                            .background(selectedCategory == type ? Color.white : Color.white.opacity(0.08))
                             .clipShape(Capsule())
                             .overlay(
-                                Capsule()
-                                    .stroke(Color.white.opacity(selectedCategory == type ? 0 : 0.15), lineWidth: 1)
+                                Capsule().stroke(Color.white.opacity(selectedCategory == type ? 0 : 0.15), lineWidth: 1)
                             )
                     }
-                }
-
-                // Plateformes
-                Button {
-                    let js = "document.querySelector('a[href*=\"plateformes\"], a[href*=\"platform\"]')?.click();"
-                    webView?.evaluateJavaScript(js)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("Plateformes")
-                            .font(.system(size: 13, weight: .medium))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .bold))
-                    }
-                    .foregroundColor(.white.opacity(0.85))
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 9)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(Capsule())
-                    .overlay(
-                        Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1)
-                    )
                 }
             }
             .padding(.horizontal, 16)
@@ -137,26 +88,26 @@ struct BrowseView: View {
         .background(Color.black)
     }
 
-    private func navigateToCategory(_ type: ContentType) {
+    private func navigateTo(_ type: ContentType) {
         let js: String
         switch type {
         case .film:
-            js = "document.querySelector('a[href*=\"film\"], nav a:nth-child(2)')?.click();"
+            js = "document.querySelector('a[href*=\"film\"]')?.click();"
         case .serie:
-            js = "document.querySelector('a[href*=\"serie\"], nav a:nth-child(3)')?.click();"
+            js = "document.querySelector('a[href*=\"serie\"]')?.click();"
         case .anime:
-            js = "document.querySelector('a[href*=\"anime\"], nav a:nth-child(4)')?.click();"
+            js = "document.querySelector('a[href*=\"anime\"]')?.click();"
         }
-        webView?.evaluateJavaScript(js)
+        webStore.evaluateJS(js)
     }
 
     private func triggerDownload() {
-        guard let url = detectedVideoURL else { return }
-        let title = currentTitle.isEmpty ? "NatiStream" : currentTitle
-        downloadManager.startDownload(url: url, title: title, posterURL: "", type: selectedCategory)
-        withAnimation { showDownloadToast = true }
+        guard let url = webStore.detectedVideoURL else { return }
+        let title = webStore.pageTitle.isEmpty ? "NatiStream" : webStore.pageTitle
+        downloadManager.startDownload(url: url, title: title, type: selectedCategory)
+        withAnimation { showToast = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            withAnimation { showDownloadToast = false }
+            withAnimation { showToast = false }
         }
     }
 }

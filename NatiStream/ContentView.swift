@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum Tab: Int, CaseIterable {
+enum AppTab: Int, CaseIterable {
     case home, browse, search, downloads, profile
 
     var title: String {
@@ -25,65 +25,52 @@ enum Tab: Int, CaseIterable {
 }
 
 struct ContentView: View {
-    @State private var selectedTab: Tab = .home
-    @EnvironmentObject var downloadManager: DownloadManager
+    @State private var selectedTab: AppTab = .home
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Color.black.ignoresSafeArea()
-
-            Group {
-                switch selectedTab {
-                case .home:
-                    HomeView()
-                case .browse:
-                    BrowseView()
-                case .search:
-                    SearchView()
-                case .downloads:
-                    DownloadsView()
-                case .profile:
-                    ProfileView()
+        TabView(selection: $selectedTab) {
+            HomeView()
+                .tabItem {
+                    Image(systemName: AppTab.home.icon)
+                    Text(AppTab.home.title)
                 }
-            }
+                .tag(AppTab.home)
 
-            // Barre d'onglets Netflix-style
-            VStack(spacing: 0) {
-                // Ligne séparatrice subtile
-                Rectangle()
-                    .fill(Color.white.opacity(0.08))
-                    .frame(height: 0.5)
-
-                HStack {
-                    ForEach(Tab.allCases, id: \.self) { tab in
-                        Spacer()
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                selectedTab = tab
-                            }
-                        } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: tab.icon)
-                                    .font(.system(size: selectedTab == tab ? 22 : 20))
-                                    .symbolRenderingMode(.hierarchical)
-                                    .foregroundColor(selectedTab == tab ? .white : Color(white: 0.45))
-
-                                Text(tab.title)
-                                    .font(.system(size: 9, weight: selectedTab == tab ? .semibold : .regular))
-                                    .foregroundColor(selectedTab == tab ? .white : Color(white: 0.45))
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        Spacer()
-                    }
+            BrowseView()
+                .tabItem {
+                    Image(systemName: AppTab.browse.icon)
+                    Text(AppTab.browse.title)
                 }
-                .padding(.top, 8)
-                .padding(.bottom, 28)
-                .background(
-                    Color.black.opacity(0.97)
-                )
-            }
+                .tag(AppTab.browse)
+
+            SearchView()
+                .tabItem {
+                    Image(systemName: AppTab.search.icon)
+                    Text(AppTab.search.title)
+                }
+                .tag(AppTab.search)
+
+            DownloadsView()
+                .tabItem {
+                    Image(systemName: AppTab.downloads.icon)
+                    Text(AppTab.downloads.title)
+                }
+                .tag(AppTab.downloads)
+
+            ProfileView()
+                .tabItem {
+                    Image(systemName: AppTab.profile.icon)
+                    Text(AppTab.profile.title)
+                }
+                .tag(AppTab.profile)
         }
-        .ignoresSafeArea(.keyboard)
+        .tint(.red)
+        .onAppear {
+            let appearance = UITabBarAppearance()
+            appearance.configureWithOpaqueBackground()
+            appearance.backgroundColor = UIColor.black
+            UITabBar.appearance().standardAppearance = appearance
+            UITabBar.appearance().scrollEdgeAppearance = appearance
+        }
     }
 }

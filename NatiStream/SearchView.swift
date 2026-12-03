@@ -1,190 +1,135 @@
 import SwiftUI
-import WebKit
 
 struct SearchView: View {
+    @StateObject private var webStore = WebViewStore()
     @State private var searchText = ""
-    @State private var isSearching = false
-    @State private var detectedVideoURL: URL?
-    @State private var webView: WKWebView?
     @State private var recentSearches: [String] = UserDefaults.standard.stringArray(forKey: "recentSearches") ?? []
+    @State private var isSearching = false
     @EnvironmentObject var downloadManager: DownloadManager
+
+    private let baseURL = URL(string: "https://natistream.fr")!
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Header
-                HStack {
-                    Text("Recherche")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundColor(.white)
-                    Spacer()
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
-
-                // Barre de recherche
                 searchBar
 
                 if isSearching {
-                    NatiWebView(
-                        url: searchURL,
-                        onVideoDetected: { url in
-                            withAnimation { detectedVideoURL = url }
-                        },
-                        webViewRef: $webView
-                    )
+                    NatiWebView(url: baseURL, store: webStore)
                 } else {
-                    if recentSearches.isEmpty {
-                        emptyState
-                    } else {
-                        recentSearchesList
-                    }
-                }
-            }
-
-            // FAB téléchargement
-            if detectedVideoURL != nil {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        Button(action: {
-                            if let url = detectedVideoURL {
-                                downloadManager.startDownload(url: url, title: searchText, posterURL: "", type: .film)
-                            }
-                        }) {
-                            Image(systemName: "arrow.down.circle.fill")
-                                .font(.system(size: 48))
-                                .foregroundStyle(.white, Color.red)
-                                .shadow(color: .red.opacity(0.4), radius: 12)
-                        }
-                        .padding(.trailing, 20)
-                        .padding(.bottom, 90)
-                    }
+                    recentSearchesList
                 }
             }
         }
     }
 
-    private var searchURL: URL {
-        let encoded = searchText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        return URL(string: "https://natistream.fr/?s=\(encoded)")!
-    }
-
     private var searchBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 10) {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(Color(white: 0.5))
-                    .font(.system(size: 16))
+                    .font(.system(size: 15))
 
-                TextField("", text: $searchText, prompt: Text("Films, séries, animés…").foregroundColor(Color(white: 0.4)))
+                TextField("Rechercher un film, série, anime...", text: $searchText)
                     .foregroundColor(.white)
                     .font(.system(size: 15))
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
+                    .submitLabel(.search)
                     .onSubmit { performSearch() }
 
                 if !searchText.isEmpty {
-                    Button(action: { clearSearch() }) {
+                    Button(action: {
+                        searchText = ""
+                        isSearching = false
+                    }) {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundColor(Color(white: 0.5))
-                            .font(.system(size: 16))
+                            .font(.system(size: 15))
                     }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
             .background(Color(white: 0.12))
             .clipShape(RoundedRectangle(cornerRadius: 10))
-
-            if isSearching {
-                Button("Annuler") { clearSearch() }
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.white.opacity(0.8))
-            }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            Image(systemName: "play.rectangle.on.rectangle")
-                .font(.system(size: 56, weight: .thin))
-                .foregroundColor(Color(white: 0.25))
-            Text("Trouvez vos films et séries\npréférés")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(Color(white: 0.4))
-                .multilineTextAlignment(.center)
-            Spacer()
-            Spacer()
-        }
+        .padding(.vertical, 10)
     }
 
     private var recentSearchesList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Recherches récentes")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.white)
-                Spacer()
-                Button("Effacer") {
-                    recentSearches = []
-                    UserDefaults.standard.set([], forKey: "recentSearches")
-                }
-                .font(.system(size: 13))
-                .foregroundColor(Color(white: 0.5))
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-
-            ForEach(recentSearches, id: \.self) { search in
-                Button {
-                    searchText = search
-                    performSearch()
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "clock.arrow.circlepath")
-                            .foregroundColor(Color(white: 0.4))
-                            .font(.system(size: 14))
-                        Text(search)
-                            .font(.system(size: 15))
-                            .foregroundColor(.white.opacity(0.8))
-                        Spacer()
-                        Image(systemName: "arrow.up.left")
-                            .foregroundColor(Color(white: 0.3))
-                            .font(.system(size: 12))
+            if !recentSearches.isEmpty {
+                HStack {
+                    Text("Recherches récentes")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Button("Effacer") {
+                        recentSearches = []
+                        UserDefaults.standard.removeObject(forKey: "recentSearches")
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .font(.system(size: 13))
+                    .foregroundColor(Color(white: 0.5))
                 }
-            }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
 
+                ForEach(recentSearches, id: \.self) { term in
+                    Button {
+                        searchText = term
+                        performSearch()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .foregroundColor(Color(white: 0.4))
+                                .font(.system(size: 14))
+                            Text(term)
+                                .foregroundColor(.white.opacity(0.85))
+                                .font(.system(size: 15))
+                            Spacer()
+                            Image(systemName: "arrow.up.left")
+                                .foregroundColor(Color(white: 0.3))
+                                .font(.system(size: 12))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                    }
+                }
+            } else {
+                VStack(spacing: 12) {
+                    Spacer()
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 40))
+                        .foregroundColor(Color(white: 0.25))
+                    Text("Cherchez vos films et séries préférés")
+                        .font(.system(size: 15))
+                        .foregroundColor(Color(white: 0.4))
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity)
+            }
             Spacer()
         }
     }
 
     private func performSearch() {
-        guard !searchText.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return }
+
+        if !recentSearches.contains(term) {
+            recentSearches.insert(term, at: 0)
+            if recentSearches.count > 10 { recentSearches = Array(recentSearches.prefix(10)) }
+            UserDefaults.standard.set(recentSearches, forKey: "recentSearches")
+        }
+
         isSearching = true
-
-        // Sauvegarder dans les recherches récentes
-        var searches = recentSearches
-        searches.removeAll { $0 == searchText }
-        searches.insert(searchText, at: 0)
-        if searches.count > 10 { searches = Array(searches.prefix(10)) }
-        recentSearches = searches
-        UserDefaults.standard.set(searches, forKey: "recentSearches")
-    }
-
-    private func clearSearch() {
-        searchText = ""
-        isSearching = false
-        detectedVideoURL = nil
+        let encoded = term.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? term
+        let js = "document.querySelector('input[type=\"search\"], input[name=\"s\"], input[placeholder*=\"echerch\"]').value = '\(encoded)'; document.querySelector('form').submit();"
+        webStore.evaluateJS(js)
     }
 }

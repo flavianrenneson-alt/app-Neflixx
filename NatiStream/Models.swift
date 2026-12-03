@@ -9,7 +9,6 @@ enum ContentType: String, Codable, CaseIterable {
 struct DownloadedMedia: Identifiable, Codable {
     let id: String
     let title: String
-    let posterURL: String
     let type: ContentType
     let localPath: String
     let downloadDate: Date

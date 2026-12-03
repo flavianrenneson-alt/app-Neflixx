@@ -1,159 +1,132 @@
 import Foundation
-import SwiftUI
-import Combine
 
-class DownloadManager: ObservableObject {
-    @Published var downloads: [DownloadItem] = []
-    @Published var completedDownloads: [DownloadedMedia] = []
+class DownloadManager: NSObject, ObservableObject {
+    @Published var activeDownloads: [ActiveDownload] = []
+    @Published var completedMedia: [DownloadedMedia] = []
 
-    private let fileManager = FileManager.default
-    private var activeTasks: [String: URLSessionDownloadTask] = [:]
-    private let storageKey = "natistream_downloads"
+    private var session: URLSession!
+    private var tasks: [Int: ActiveDownload] = [:]
 
-    struct DownloadItem: Identifiable {
-        let id: String
-        let title: String
-        let type: ContentType
-        var progress: Double = 0
-        var isCompleted: Bool = false
-        var error: String?
-    }
-
-    init() {
-        loadCompletedDownloads()
-    }
-
-    var downloadsDirectory: URL {
-        let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let dir = docs.appendingPathComponent("NatiStreamDownloads", isDirectory: true)
-        try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+    private var downloadsDir: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("NatiStreamDownloads")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
-    func startDownload(url: URL, title: String, posterURL: String, type: ContentType) {
+    override init() {
+        super.init()
+        let config = URLSessionConfiguration.background(withIdentifier: "fr.natistream.downloads")
+        config.isDiscretionary = false
+        config.sessionSendsLaunchEvents = true
+        session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+        loadCompleted()
+    }
+
+    func startDownload(url: URL, title: String, type: ContentType) {
         let id = UUID().uuidString
-        let item = DownloadItem(id: id, title: title, type: type)
+        let download = ActiveDownload(id: id, title: title, type: type, url: url, progress: 0)
+        activeDownloads.append(download)
 
-        DispatchQueue.main.async {
-            self.downloads.append(item)
-        }
-
-        let session = URLSession(configuration: .default, delegate: DownloadDelegate(manager: self, itemId: id), delegateQueue: nil)
         let task = session.downloadTask(with: url)
-        activeTasks[id] = task
+        task.taskDescription = id
+        tasks[task.taskIdentifier] = download
         task.resume()
     }
 
-    func updateProgress(for id: String, progress: Double) {
-        DispatchQueue.main.async {
-            if let index = self.downloads.firstIndex(where: { $0.id == id }) {
-                self.downloads[index].progress = progress
-            }
-        }
-    }
-
-    func completeDownload(for id: String, tempURL: URL) {
-        guard let index = downloads.firstIndex(where: { $0.id == id }) else { return }
-        let item = downloads[index]
-        let fileName = "\(item.title.replacingOccurrences(of: " ", with: "_"))_\(id.prefix(8)).mp4"
-        let destURL = downloadsDirectory.appendingPathComponent(fileName)
-
-        do {
-            try fileManager.moveItem(at: tempURL, to: destURL)
-
-            let attrs = try fileManager.attributesOfItem(atPath: destURL.path)
-            let fileSize = attrs[.size] as? Int64 ?? 0
-
-            let media = DownloadedMedia(
-                id: id,
-                title: item.title,
-                posterURL: "",
-                type: item.type,
-                localPath: destURL.path,
-                downloadDate: Date(),
-                fileSize: fileSize
-            )
-
-            DispatchQueue.main.async {
-                self.downloads[index].isCompleted = true
-                self.completedDownloads.append(media)
-                self.saveCompletedDownloads()
-            }
-        } catch {
-            DispatchQueue.main.async {
-                self.downloads[index].error = error.localizedDescription
-            }
-        }
-        activeTasks.removeValue(forKey: id)
-    }
-
-    func failDownload(for id: String, error: Error) {
-        DispatchQueue.main.async {
-            if let index = self.downloads.firstIndex(where: { $0.id == id }) {
-                self.downloads[index].error = error.localizedDescription
-            }
-        }
-        activeTasks.removeValue(forKey: id)
-    }
-
     func cancelDownload(id: String) {
-        activeTasks[id]?.cancel()
-        activeTasks.removeValue(forKey: id)
-        DispatchQueue.main.async {
-            self.downloads.removeAll { $0.id == id }
+        session.getAllTasks { tasks in
+            for task in tasks where task.taskDescription == id {
+                task.cancel()
+            }
+        }
+        activeDownloads.removeAll { $0.id == id }
+    }
+
+    func deleteMedia(_ media: DownloadedMedia) {
+        let fileURL = downloadsDir.appendingPathComponent(media.localPath)
+        try? FileManager.default.removeItem(at: fileURL)
+        completedMedia.removeAll { $0.id == media.id }
+        saveCompleted()
+    }
+
+    func localURL(for media: DownloadedMedia) -> URL {
+        downloadsDir.appendingPathComponent(media.localPath)
+    }
+
+    var totalStorageUsed: Int64 {
+        completedMedia.reduce(0) { $0 + $1.fileSize }
+    }
+
+    private func saveCompleted() {
+        if let data = try? JSONEncoder().encode(completedMedia) {
+            UserDefaults.standard.set(data, forKey: "completedMedia")
         }
     }
 
-    func deleteDownload(_ media: DownloadedMedia) {
-        try? fileManager.removeItem(atPath: media.localPath)
-        DispatchQueue.main.async {
-            self.completedDownloads.removeAll { $0.id == media.id }
-            self.saveCompletedDownloads()
+    private func loadCompleted() {
+        if let data = UserDefaults.standard.data(forKey: "completedMedia"),
+           let media = try? JSONDecoder().decode([DownloadedMedia].self, from: data) {
+            completedMedia = media
         }
-    }
-
-    private func saveCompletedDownloads() {
-        if let data = try? JSONEncoder().encode(completedDownloads) {
-            UserDefaults.standard.set(data, forKey: storageKey)
-        }
-    }
-
-    private func loadCompletedDownloads() {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
-              let saved = try? JSONDecoder().decode([DownloadedMedia].self, from: data) else { return }
-        completedDownloads = saved.filter { fileManager.fileExists(atPath: $0.localPath) }
-    }
-
-    func formattedSize(_ bytes: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: bytes)
     }
 }
 
-class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
-    let manager: DownloadManager
-    let itemId: String
-
-    init(manager: DownloadManager, itemId: String) {
-        self.manager = manager
-        self.itemId = itemId
-    }
-
+extension DownloadManager: URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        manager.completeDownload(for: itemId, tempURL: location)
+        guard let id = downloadTask.taskDescription,
+              let idx = activeDownloads.firstIndex(where: { $0.id == id }) else { return }
+
+        let download = activeDownloads[idx]
+        let ext = download.url.pathExtension.isEmpty ? "mp4" : download.url.pathExtension
+        let filename = "\(id).\(ext)"
+        let dest = downloadsDir.appendingPathComponent(filename)
+
+        try? FileManager.default.moveItem(at: location, to: dest)
+
+        let fileSize = (try? FileManager.default.attributesOfItem(atPath: dest.path)[.size] as? Int64) ?? 0
+
+        let media = DownloadedMedia(
+            id: id,
+            title: download.title,
+            type: download.type,
+            localPath: filename,
+            downloadDate: Date(),
+            fileSize: fileSize
+        )
+
+        completedMedia.insert(media, at: 0)
+        activeDownloads.remove(at: idx)
+        tasks.removeValue(forKey: downloadTask.taskIdentifier)
+        saveCompleted()
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        let progress = totalBytesExpectedToWrite > 0
-            ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
-            : 0
-        manager.updateProgress(for: itemId, progress: progress)
+        guard let id = downloadTask.taskDescription,
+              let idx = activeDownloads.firstIndex(where: { $0.id == id }) else { return }
+
+        let progress: Double
+        if totalBytesExpectedToWrite > 0 {
+            progress = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+        } else {
+            progress = 0
+        }
+        activeDownloads[idx].progress = progress
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error = error {
-            manager.failDownload(for: itemId, error: error)
+        guard let id = task.taskDescription else { return }
+        if error != nil {
+            activeDownloads.removeAll { $0.id == id }
+            tasks.removeValue(forKey: task.taskIdentifier)
         }
     }
+}
+
+struct ActiveDownload: Identifiable {
+    let id: String
+    let title: String
+    let type: ContentType
+    let url: URL
+    var progress: Double
 }
