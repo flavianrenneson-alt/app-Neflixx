@@ -39,14 +39,24 @@ struct NatiWebView: UIViewRepresentable {
 
     private static var contentRuleJSON: String {
         var rules: [[String: Any]] = []
+        // Block external ad domains but NEVER block natistream.fr resources
+        // The site serves its own ad-gate from its domain — blocking those triggers detection
         for domain in adDomains {
             rules.append([
-                "trigger": ["url-filter": ".*", "if-domain": ["*.\(domain)"]],
+                "trigger": [
+                    "url-filter": ".*",
+                    "if-domain": ["*.\(domain)"],
+                    "unless-domain": ["*natistream.fr"]
+                ],
                 "action": ["type": "block"]
             ])
         }
         rules.append([
-            "trigger": ["url-filter": ".*", "resource-type": ["popup"]],
+            "trigger": [
+                "url-filter": ".*",
+                "resource-type": ["popup"],
+                "unless-domain": ["*natistream.fr"]
+            ],
             "action": ["type": "block"]
         ])
         guard let data = try? JSONSerialization.data(withJSONObject: rules),
@@ -59,7 +69,9 @@ struct NatiWebView: UIViewRepresentable {
         if (window.__natiInjected) return;
         window.__natiInjected = true;
 
-        // === VIP SPOOF — bypass ad-gate ===
+        // === VIP SPOOF — bypass ad-gate completely ===
+        // The site checks NsVip.active() to decide if ads are needed.
+        // By spoofing VIP, the ad-gate never shows and no detection triggers.
         function spoofVIP() {
             if (window.NsVip) {
                 window.NsVip.active = function() { return true; };
@@ -67,28 +79,59 @@ struct NatiWebView: UIViewRepresentable {
             }
         }
         spoofVIP();
-        // Re-spoof after any script might reset it
-        setInterval(spoofVIP, 500);
+        setInterval(spoofVIP, 300);
 
-        // === Hide ad-gate immediately ===
-        function hideAdGate() {
+        // === Anti-adblock detection ===
+        // Do NOT hide ad iframes — the site detects that.
+        // Instead, ensure ad-gate elements stay loaded but the VIP check
+        // prevents them from ever displaying via the site's own logic.
+        // Only hide the gate if it somehow shows despite VIP spoof.
+        function safeHideGate() {
             var gate = document.getElementById('adGate');
-            if (gate) {
-                gate.style.display = 'none';
-                gate.style.visibility = 'hidden';
-                gate.style.opacity = '0';
-                gate.style.pointerEvents = 'none';
+            if (gate && gate.classList.contains('show')) {
+                // Check if it's showing the adblock detection message
+                var note = gate.querySelector('.nsg-note');
+                if (note) {
+                    // Adblock detected — remove the show class so site thinks it's hidden
+                    gate.classList.remove('show');
+                    gate.style.pointerEvents = 'none';
+                    gate.style.opacity = '0';
+                    gate.style.position = 'absolute';
+                    gate.style.left = '-9999px';
+                }
+                // Also try to dismiss via site's own logic
+                var closeBtn = gate.querySelector('[class*="close"], [class*="dismiss"]');
+                if (closeBtn) closeBtn.click();
             }
-            var adMini = document.getElementById('adMini');
-            if (adMini) adMini.style.display = 'none';
         }
-        hideAdGate();
-        setInterval(hideAdGate, 1000);
+        setInterval(safeHideGate, 500);
+
+        // === Keep ad iframes "alive" to avoid detection ===
+        // The site checks if iframes are blocked/hidden. We keep them
+        // in the DOM but off-screen, with valid dimensions.
+        function keepIframesAlive() {
+            ['adFrame', 'adFrame2', 'adFrame3'].forEach(function(id) {
+                var iframe = document.getElementById(id);
+                if (iframe) {
+                    // Ensure iframe reports non-zero dimensions
+                    if (iframe.style.display === 'none' || iframe.style.visibility === 'hidden') {
+                        iframe.style.display = '';
+                        iframe.style.visibility = '';
+                    }
+                    // Move off-screen but keep "visible" to detection scripts
+                    iframe.style.position = 'absolute';
+                    iframe.style.left = '-9999px';
+                    iframe.style.top = '-9999px';
+                    iframe.style.width = '1px';
+                    iframe.style.height = '1px';
+                    iframe.style.opacity = '0.01';
+                }
+            });
+        }
+        setInterval(keepIframesAlive, 1000);
 
         // === Block popups and redirects ===
         window.open = function() { return null; };
-        window.alert = function() {};
-        window.confirm = function() { return false; };
 
         if (window.Notification) {
             window.Notification.requestPermission = function() {
@@ -102,7 +145,7 @@ struct NatiWebView: UIViewRepresentable {
             while (t && t !== document) {
                 if (t.tagName === 'A' && t.getAttribute('target') === '_blank') {
                     var href = t.getAttribute('href') || '';
-                    if (href && !href.includes('natistream.fr') && !href.startsWith('/') && !href.startsWith('#')) {
+                    if (href && !href.includes('natistream') && !href.startsWith('/') && !href.startsWith('#')) {
                         e.preventDefault();
                         e.stopPropagation();
                         return false;
@@ -112,17 +155,9 @@ struct NatiWebView: UIViewRepresentable {
             }
         }, true);
 
-        // === CSS cleanup ===
+        // === Minimal CSS — only hide scrollbar ===
         var style = document.createElement('style');
-        style.textContent = `
-            .ad-gate, .ad-card, .ad-mini, .ad-btn,
-            #adGate, #adMini, #adFrame, #adFrame2, #adFrame3,
-            [class*="advert"], [class*="banner-ad"],
-            iframe.ad-btn,
-            div[style*="z-index: 9999"], div[style*="z-index:9999"],
-            div[style*="z-index: 99999"] { display: none !important; visibility: hidden !important; }
-            ::-webkit-scrollbar { display: none !important; }
-        `;
+        style.textContent = '::-webkit-scrollbar { display: none !important; }';
         document.head.appendChild(style);
 
         // === Intercept network for video URLs ===
@@ -193,23 +228,10 @@ struct NatiWebView: UIViewRepresentable {
         }
 
         new MutationObserver(function(mutations) {
-            hideAdGate();
             spoofVIP();
+            safeHideGate();
+            keepIframesAlive();
             findVideos();
-            // Remove ad iframes added dynamically
-            mutations.forEach(function(m) {
-                m.addedNodes.forEach(function(n) {
-                    if (n.nodeType === 1) {
-                        var cls = (n.className || '').toString();
-                        if (cls.includes('ad-gate') || cls.includes('ad-card') || cls.includes('ad-btn') || n.id === 'adGate') {
-                            n.style.display = 'none';
-                        }
-                        if (n.tagName === 'IFRAME' && cls.includes('ad-btn')) {
-                            n.remove();
-                        }
-                    }
-                });
-            });
         }).observe(document.body || document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['src','class']});
 
         setInterval(findVideos, 3000);
