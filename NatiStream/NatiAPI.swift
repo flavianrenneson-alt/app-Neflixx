@@ -12,7 +12,8 @@ final class NatiAPI {
             "Referer": "https://natistream.fr/",
             "Origin": "https://natistream.fr"
         ]
-        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForRequest = 12
+        config.urlCache = URLCache(memoryCapacity: 20_000_000, diskCapacity: 50_000_000)
         session = URLSession(configuration: config)
     }
 
@@ -52,39 +53,49 @@ final class NatiAPI {
         request.setValue("https://natistream.fr/", forHTTPHeaderField: "Referer")
         request.setValue("https://natistream.fr", forHTTPHeaderField: "Origin")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.timeoutInterval = 30
 
         let (bytes, _) = try await session.bytes(for: request)
         var sources: [VideoSource] = []
         var currentEvent = ""
         var dataBuffer = ""
+        var done = false
 
         for try await line in bytes.lines {
+            if done { break }
+
             if line.hasPrefix("event:") {
-                currentEvent = line.replacingOccurrences(of: "event:", with: "").trimmingCharacters(in: .whitespaces)
+                let evt = line.replacingOccurrences(of: "event:", with: "").trimmingCharacters(in: .whitespaces)
+                if evt == "done" || evt == "end" || evt == "error" {
+                    done = true
+                    continue
+                }
+                currentEvent = evt
                 dataBuffer = ""
             } else if line.hasPrefix("data:") {
-                dataBuffer = line.replacingOccurrences(of: "data:", with: "").trimmingCharacters(in: .whitespaces)
-                if currentEvent == "sources", !dataBuffer.isEmpty {
+                dataBuffer += line.replacingOccurrences(of: "data:", with: "").trimmingCharacters(in: .whitespaces)
+            } else if line.isEmpty {
+                if currentEvent == "sources" && !dataBuffer.isEmpty {
                     if let jsonData = dataBuffer.data(using: .utf8),
                        let items = try? JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] {
                         for item in items {
-                            if let itemUrl = item["url"] as? String {
+                            if let itemUrl = item["url"] as? String,
+                               !itemUrl.isEmpty {
                                 let src = VideoSource(
                                     url: itemUrl,
-                                    type: item["type"] as? String ?? "",
+                                    type: item["type"] as? String ?? "unknown",
                                     host: item["host"] as? String ?? ""
                                 )
-                                sources.append(src)
+                                if !sources.contains(where: { $0.url == src.url }) {
+                                    sources.append(src)
+                                }
                             }
                         }
                     }
                 }
-            } else if line.isEmpty {
                 currentEvent = ""
                 dataBuffer = ""
             }
-
-            if !sources.isEmpty { break }
         }
 
         return sources
