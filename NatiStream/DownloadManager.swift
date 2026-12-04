@@ -197,7 +197,7 @@ class DownloadManager: NSObject, ObservableObject {
     }
 }
 
-// MARK: - Regular downloads (MP4)
+// MARK: - Regular downloads (MP4) + shared error handling
 extension DownloadManager: URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let id = downloadTask.taskDescription else { return }
@@ -212,9 +212,12 @@ extension DownloadManager: URLSessionDownloadDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let id = task.taskDescription, error != nil else { return }
-        handleError(id: id)
+        guard let id = task.taskDescription else { return }
+        if let error = error as NSError?, error.code != NSURLErrorCancelled {
+            handleError(id: id)
+        }
         regularTasks.removeValue(forKey: task.taskIdentifier)
+        hlsTasks.removeValue(forKey: task.taskIdentifier)
     }
 }
 
@@ -241,14 +244,6 @@ extension DownloadManager: AVAssetDownloadDelegate {
         let downloadedEst = Int64(progress * Double(estimatedTotal))
 
         updateProgress(id: id, progress: progress, bytesWritten: Int64(loaded * 100_000), totalBytes: estimatedTotal, downloadedBytes: downloadedEst)
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let id = task.taskDescription else { return }
-        if let error = error as NSError?, error.code != NSURLErrorCancelled {
-            handleError(id: id)
-        }
-        hlsTasks.removeValue(forKey: task.taskIdentifier)
     }
 }
 
