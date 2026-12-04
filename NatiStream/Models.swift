@@ -62,3 +62,16 @@ struct VideoSource {
     let quality: String
     let language: String
 }
+
+struct TVSeason: Codable {
+    let number: Int
+    let name: String?
+    let episodeCount: Int
+    let year: String?
+}
+
+struct TVDetails: Codable {
+    let tmdbId: Int
+    let title: String
+    let seasons: [TVSeason]?
+}

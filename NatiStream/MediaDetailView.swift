@@ -13,8 +13,8 @@ struct MediaDetailView: View {
     @State private var toastMessage = ""
     @State private var selectedSeason = 1
     @State private var selectedEpisode = 1
-    @State private var totalSeasons = 1
-    @State private var episodesPerSeason = 12
+    @State private var seasons: [TVSeason] = []
+    @State private var isLoadingSeasons = false
     @State private var similarContent: [NatiMedia] = []
     @State private var isLoadingSimilar = false
     @StateObject private var watchlist = WatchlistManager.shared
@@ -75,7 +75,10 @@ struct MediaDetailView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .task { await loadSimilar() }
+        .task {
+            if !media.isMovie { await loadTVDetails() }
+            await loadSimilar()
+        }
         .fullScreenCover(isPresented: $showPlayer) {
             if let idx = selectedSourceIndex, idx < sources.count,
                let url = URL(string: sources[idx].url) {
@@ -246,72 +249,98 @@ struct MediaDetailView: View {
         }
     }
 
+    private var currentEpisodeCount: Int {
+        seasons.first(where: { $0.number == selectedSeason })?.episodeCount ?? 1
+    }
+
     private var seasonEpisodePicker: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Saisons et episodes")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.white)
-                .padding(.top, 6)
+            HStack {
+                Text("Saisons et episodes")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                if isLoadingSeasons {
+                    ProgressView().tint(Color(white: 0.3)).scaleEffect(0.6)
+                }
+            }
+            .padding(.top, 6)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(1...max(1, totalSeasons), id: \.self) { season in
-                        Button {
-                            selectedSeason = season
-                            selectedEpisode = 1
-                            sources = []
-                        } label: {
-                            Text("S\(season)")
-                                .font(.system(size: 13, weight: selectedSeason == season ? .bold : .medium))
-                                .foregroundColor(selectedSeason == season ? .black : .white)
+            if seasons.isEmpty && !isLoadingSeasons {
+                Text("Aucune saison disponible")
+                    .font(.system(size: 13))
+                    .foregroundColor(Color(white: 0.4))
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(seasons, id: \.number) { season in
+                            Button {
+                                selectedSeason = season.number
+                                selectedEpisode = 1
+                                sources = []
+                            } label: {
+                                VStack(spacing: 2) {
+                                    Text("S\(season.number)")
+                                        .font(.system(size: 13, weight: selectedSeason == season.number ? .bold : .medium))
+                                    Text("\(season.episodeCount) ep")
+                                        .font(.system(size: 9))
+                                        .foregroundColor(selectedSeason == season.number ? .black.opacity(0.6) : Color(white: 0.4))
+                                }
+                                .foregroundColor(selectedSeason == season.number ? .black : .white)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 7)
-                                .background(selectedSeason == season ? Color.white : Color(white: 0.1))
+                                .background(selectedSeason == season.number ? Color.white : Color(white: 0.1))
                                 .clipShape(Capsule())
+                            }
                         }
                     }
                 }
-            }
 
-            LazyVStack(spacing: 0) {
-                ForEach(1...max(1, episodesPerSeason), id: \.self) { ep in
-                    Button {
-                        selectedEpisode = ep
-                        sources = []
-                        Task { await loadAndPlay() }
-                    } label: {
-                        HStack(spacing: 12) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Color(white: 0.08))
-                                    .frame(width: 100, height: 56)
-                                Image(systemName: "play.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(.white.opacity(0.7))
+                LazyVStack(spacing: 0) {
+                    ForEach(1...max(1, currentEpisodeCount), id: \.self) { ep in
+                        Button {
+                            selectedEpisode = ep
+                            sources = []
+                            Task { await loadAndPlay() }
+                        } label: {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(Color(white: 0.08))
+                                        .frame(width: 110, height: 62)
+                                    VStack(spacing: 2) {
+                                        Image(systemName: "play.fill")
+                                            .font(.system(size: 16))
+                                            .foregroundColor(.white.opacity(0.7))
+                                        Text("E\(ep)")
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundColor(.white.opacity(0.5))
+                                    }
+                                }
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Episode \(ep)")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundColor(.white)
+                                    Text("Saison \(selectedSeason)")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(Color(white: 0.4))
+                                }
+
+                                Spacer()
+
+                                if selectedEpisode == ep {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 18))
+                                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                }
                             }
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Episode \(ep)")
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundColor(.white)
-                                Text("S\(selectedSeason) E\(ep)")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(Color(white: 0.4))
-                            }
-
-                            Spacer()
-
-                            if selectedEpisode == ep {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
-                            }
+                            .padding(.vertical, 8)
                         }
-                        .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.plain)
+                        .buttonStyle(.plain)
 
-                    if ep < episodesPerSeason {
-                        Divider().background(Color(white: 0.1))
+                        if ep < currentEpisodeCount {
+                            Divider().background(Color(white: 0.1))
+                        }
                     }
                 }
             }
@@ -468,6 +497,23 @@ struct MediaDetailView: View {
            let root = scene.windows.first?.rootViewController {
             root.present(av, animated: true)
         }
+    }
+
+    private func loadTVDetails() async {
+        guard seasons.isEmpty else { return }
+        isLoadingSeasons = true
+        if let details = try? await NatiAPI.shared.fetchTVDetails(tmdbId: media.tmdbId) {
+            if let s = details.seasons, !s.isEmpty {
+                seasons = s.filter { $0.number > 0 }
+                if let first = seasons.first {
+                    selectedSeason = first.number
+                }
+            }
+        }
+        if seasons.isEmpty {
+            seasons = [TVSeason(number: 1, name: nil, episodeCount: 12, year: nil)]
+        }
+        isLoadingSeasons = false
     }
 
     private func loadSimilar() async {

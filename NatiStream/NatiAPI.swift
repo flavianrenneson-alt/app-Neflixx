@@ -65,6 +65,12 @@ final class NatiAPI {
         return []
     }
 
+    func fetchTVDetails(tmdbId: Int) async throws -> TVDetails {
+        let url = URL(string: "\(base)/api/tmdb/tv/\(tmdbId)")!
+        let (data, _) = try await session.data(from: url)
+        return try JSONDecoder().decode(TVDetails.self, from: data)
+    }
+
     func fetchVideoSources(tmdbId: Int, type: String, season: Int? = nil, episode: Int? = nil) async throws -> [VideoSource] {
         var allSources: [VideoSource] = []
         var nextPage: Int? = nil
@@ -77,23 +83,27 @@ final class NatiAPI {
                     allSources.append(src)
                 }
             }
-            if batch.hasMore && allSources.isEmpty && batch.next != nil {
+            if batch.hasMore && batch.next != nil {
                 nextPage = batch.next
             } else {
                 nextPage = nil
             }
             attempts += 1
-        } while nextPage != nil && attempts < 3
+        } while nextPage != nil && attempts < 5
 
         let badHosts = ["uqload", "mixdrop"]
         let filtered = allSources.filter { src in
             !badHosts.contains(where: { src.url.lowercased().contains($0) })
         }
         let sorted = filtered.sorted { a, b in
-            let qualityOrder = ["1080p": 0, "720p": 1, "480p": 2]
-            let aQ = qualityOrder.first(where: { a.quality.contains($0.key) })?.value ?? 3
-            let bQ = qualityOrder.first(where: { b.quality.contains($0.key) })?.value ?? 3
-            return aQ < bQ
+            let qualityOrder = ["2160p": 0, "4K": 0, "1080p": 1, "720p": 2, "480p": 3]
+            let aQ = qualityOrder.first(where: { a.quality.uppercased().contains($0.key.uppercased()) })?.value ?? 4
+            let bQ = qualityOrder.first(where: { b.quality.uppercased().contains($0.key.uppercased()) })?.value ?? 4
+            if aQ != bQ { return aQ < bQ }
+            let aFr = a.language.lowercased().contains("fr") || a.language.lowercased().contains("multi")
+            let bFr = b.language.lowercased().contains("fr") || b.language.lowercased().contains("multi")
+            if aFr != bFr { return aFr }
+            return false
         }
         return sorted
     }
