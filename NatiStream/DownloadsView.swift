@@ -162,13 +162,13 @@ struct DownloadsView: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                HStack(spacing: 4) {
-                    Text(dl.type.rawValue)
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(white: 0.5))
-                    ProgressView()
-                        .tint(Color(white: 0.3))
-                        .scaleEffect(0.6)
+                Text(dl.sizeText)
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(white: 0.4))
+                if !dl.speedText.isEmpty {
+                    Text(dl.speedText)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Color(red: 0.27, green: 0.83, blue: 0.42))
                 }
             }
 

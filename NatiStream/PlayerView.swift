@@ -17,8 +17,10 @@ struct PlayerView: View {
             Color.black.ignoresSafeArea()
 
             if let player = player {
-                VideoPlayerWrapper(player: player)
-                    .ignoresSafeArea()
+                VideoPlayerWrapper(player: player, onDismiss: {
+                    dismissPlayer()
+                })
+                .ignoresSafeArea()
             } else {
                 VStack(spacing: 12) {
                     ProgressView()
@@ -29,33 +31,6 @@ struct PlayerView: View {
                         .foregroundColor(Color(white: 0.5))
                 }
             }
-
-            VStack {
-                HStack {
-                    Button(action: dismissPlayer) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(10)
-                            .background(Color.black.opacity(0.5))
-                            .clipShape(Circle())
-                    }
-                    Spacer()
-                    Button {
-                        downloadManager.startDownload(url: videoURL, title: title, type: .film)
-                    } label: {
-                        Image(systemName: "arrow.down.circle")
-                            .font(.system(size: 22))
-                            .foregroundColor(.white)
-                            .padding(8)
-                            .background(Color.black.opacity(0.5))
-                            .clipShape(Circle())
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                Spacer()
-            }
         }
         .onAppear { setupPlayer() }
         .onDisappear { teardownPlayer() }
@@ -63,9 +38,9 @@ struct PlayerView: View {
     }
 
     private func setupPlayer() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
-        try? session.setActive(true)
+        let audioSession = AVAudioSession.sharedInstance()
+        try? audioSession.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
+        try? audioSession.setActive(true)
 
         let headers: [String: String] = [
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15",
@@ -92,9 +67,9 @@ struct PlayerView: View {
         }
 
         let interval = CMTime(seconds: 5, preferredTimescale: 600)
-        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [self] time in
-            guard let media = media,
-                  let sourceURL = sourceURL,
+        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
+            guard let media = self.media,
+                  let sourceURL = self.sourceURL,
                   let duration = avPlayer.currentItem?.duration,
                   duration.isNumeric else { return }
             let currentSec = time.seconds
@@ -145,6 +120,11 @@ struct PlayerView: View {
 
 struct VideoPlayerWrapper: UIViewControllerRepresentable {
     let player: AVPlayer
+    let onDismiss: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onDismiss: onDismiss)
+    }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
@@ -152,8 +132,7 @@ struct VideoPlayerWrapper: UIViewControllerRepresentable {
         vc.allowsPictureInPicturePlayback = true
         vc.showsPlaybackControls = true
         vc.videoGravity = .resizeAspect
-        vc.entersFullScreenWhenPlaybackBegins = true
-        vc.exitsFullScreenWhenPlaybackEnds = false
+        vc.delegate = context.coordinator
 
         if #available(iOS 16.0, *) {
             vc.speeds = [
@@ -169,7 +148,14 @@ struct VideoPlayerWrapper: UIViewControllerRepresentable {
         return vc
     }
 
-    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
-        uiViewController.player = player
+    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
+
+    class Coordinator: NSObject, AVPlayerViewControllerDelegate {
+        let onDismiss: () -> Void
+        init(onDismiss: @escaping () -> Void) { self.onDismiss = onDismiss }
+
+        func playerViewController(_ playerViewController: AVPlayerViewController, willEndFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator) {
+            onDismiss()
+        }
     }
 }

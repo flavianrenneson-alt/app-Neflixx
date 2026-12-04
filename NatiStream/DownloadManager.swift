@@ -5,7 +5,8 @@ class DownloadManager: NSObject, ObservableObject {
     @Published var completedMedia: [DownloadedMedia] = []
 
     private var session: URLSession!
-    private var tasks: [Int: ActiveDownload] = [:]
+    private var tasks: [Int: String] = [:]
+    private var speedTrackers: [String: SpeedTracker] = [:]
 
     private var downloadsDir: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -16,21 +17,33 @@ class DownloadManager: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        let config = URLSessionConfiguration.background(withIdentifier: "fr.natistream.downloads")
+        let config = URLSessionConfiguration.background(withIdentifier: "fr.natistream.downloads.\(Int(Date().timeIntervalSince1970))")
         config.isDiscretionary = false
         config.sessionSendsLaunchEvents = true
+        config.httpAdditionalHeaders = [
+            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15",
+            "Referer": "https://natistream.fr/",
+            "Origin": "https://natistream.fr"
+        ]
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
         loadCompleted()
     }
 
     func startDownload(url: URL, title: String, type: ContentType) {
-        let id = UUID().uuidString
-        let download = ActiveDownload(id: id, title: title, type: type, url: url, progress: 0)
-        activeDownloads.append(download)
+        guard !activeDownloads.contains(where: { $0.url == url }) else { return }
 
-        let task = session.downloadTask(with: url)
+        let id = UUID().uuidString
+        let download = ActiveDownload(id: id, title: title, type: type, url: url, progress: 0, speed: 0, totalBytes: 0, downloadedBytes: 0)
+        activeDownloads.append(download)
+        speedTrackers[id] = SpeedTracker()
+
+        var request = URLRequest(url: url)
+        request.setValue("https://natistream.fr/", forHTTPHeaderField: "Referer")
+        request.setValue("https://natistream.fr", forHTTPHeaderField: "Origin")
+
+        let task = session.downloadTask(with: request)
         task.taskDescription = id
-        tasks[task.taskIdentifier] = download
+        tasks[task.taskIdentifier] = id
         task.resume()
     }
 
@@ -41,6 +54,7 @@ class DownloadManager: NSObject, ObservableObject {
             }
         }
         activeDownloads.removeAll { $0.id == id }
+        speedTrackers.removeValue(forKey: id)
     }
 
     func deleteMedia(_ media: DownloadedMedia) {
@@ -78,8 +92,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
               let idx = activeDownloads.firstIndex(where: { $0.id == id }) else { return }
 
         let download = activeDownloads[idx]
-        let ext = download.url.pathExtension.isEmpty ? "mp4" : download.url.pathExtension
-        let filename = "\(id).\(ext)"
+        let filename = "\(id).mp4"
         let dest = downloadsDir.appendingPathComponent(filename)
 
         try? FileManager.default.moveItem(at: location, to: dest)
@@ -98,6 +111,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
         completedMedia.insert(media, at: 0)
         activeDownloads.remove(at: idx)
         tasks.removeValue(forKey: downloadTask.taskIdentifier)
+        speedTrackers.removeValue(forKey: id)
         saveCompleted()
     }
 
@@ -111,7 +125,14 @@ extension DownloadManager: URLSessionDownloadDelegate {
         } else {
             progress = 0
         }
+
+        speedTrackers[id]?.addSample(bytes: bytesWritten)
+        let speed = speedTrackers[id]?.currentSpeed ?? 0
+
         activeDownloads[idx].progress = progress
+        activeDownloads[idx].speed = speed
+        activeDownloads[idx].totalBytes = totalBytesExpectedToWrite
+        activeDownloads[idx].downloadedBytes = totalBytesWritten
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -119,6 +140,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
         if error != nil {
             activeDownloads.removeAll { $0.id == id }
             tasks.removeValue(forKey: task.taskIdentifier)
+            speedTrackers.removeValue(forKey: id)
         }
     }
 }
@@ -129,4 +151,45 @@ struct ActiveDownload: Identifiable {
     let type: ContentType
     let url: URL
     var progress: Double
+    var speed: Double
+    var totalBytes: Int64
+    var downloadedBytes: Int64
+
+    var speedText: String {
+        if speed > 1_000_000 {
+            return String(format: "%.1f MB/s", speed / 1_000_000)
+        } else if speed > 1000 {
+            return String(format: "%.0f KB/s", speed / 1000)
+        }
+        return ""
+    }
+
+    var sizeText: String {
+        let dl = ByteCountFormatter.string(fromByteCount: downloadedBytes, countStyle: .file)
+        if totalBytes > 0 {
+            let total = ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)
+            return "\(dl) / \(total)"
+        }
+        return dl
+    }
+}
+
+private class SpeedTracker {
+    private var samples: [(date: Date, bytes: Int64)] = []
+
+    func addSample(bytes: Int64) {
+        let now = Date()
+        samples.append((date: now, bytes: bytes))
+        samples = samples.filter { now.timeIntervalSince($0.date) < 3 }
+    }
+
+    var currentSpeed: Double {
+        guard samples.count >= 2,
+              let first = samples.first,
+              let last = samples.last else { return 0 }
+        let interval = last.date.timeIntervalSince(first.date)
+        guard interval > 0 else { return 0 }
+        let totalBytes = samples.reduce(Int64(0)) { $0 + $1.bytes }
+        return Double(totalBytes) / interval
+    }
 }

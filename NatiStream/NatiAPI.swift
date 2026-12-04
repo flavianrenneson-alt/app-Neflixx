@@ -85,7 +85,17 @@ final class NatiAPI {
             attempts += 1
         } while nextPage != nil && attempts < 3
 
-        return allSources
+        let badHosts = ["uqload", "mixdrop"]
+        let sorted = allSources.sorted { a, b in
+            let aIsBad = badHosts.contains(where: { a.url.lowercased().contains($0) })
+            let bIsBad = badHosts.contains(where: { b.url.lowercased().contains($0) })
+            if aIsBad != bIsBad { return !aIsBad }
+            let qualityOrder = ["1080p": 0, "720p": 1, "480p": 2]
+            let aQ = qualityOrder.first(where: { a.quality.contains($0.key) })?.value ?? 3
+            let bQ = qualityOrder.first(where: { b.quality.contains($0.key) })?.value ?? 3
+            return aQ < bQ
+        }
+        return sorted
     }
 
     private struct SourcePageResult {
