@@ -74,10 +74,11 @@ struct PlayerView: View {
         try? audioSession.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
         try? audioSession.setActive(true)
 
+        let referer = Self.refererForURL(videoURL)
         let headers: [String: String] = [
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15",
-            "Referer": "https://natistream.fr/",
-            "Origin": "https://natistream.fr"
+            "Referer": referer,
+            "Origin": Self.originForURL(videoURL)
         ]
         let asset = AVURLAsset(url: videoURL, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
@@ -142,6 +143,31 @@ struct PlayerView: View {
 
         self.player = avPlayer
         avPlayer.play()
+    }
+
+    static func refererForURL(_ url: URL) -> String {
+        let host = url.host?.lowercased() ?? ""
+        if host.contains("uqload") {
+            return "https://uqload.vc/"
+        } else if host.contains("mixdrop") {
+            return "https://mixdrop.ag/"
+        } else if host.contains("vidoza") {
+            return "https://vidoza.net/"
+        } else if host.contains("doodstream") || host.contains("dood") {
+            return "https://doodstream.com/"
+        } else if host.contains("streamtape") {
+            return "https://streamtape.com/"
+        } else if host.contains("voe") {
+            return "https://voe.sx/"
+        } else if host.contains("filemoon") {
+            return "https://filemoon.sx/"
+        }
+        return "https://natistream.fr/"
+    }
+
+    static func originForURL(_ url: URL) -> String {
+        let ref = refererForURL(url)
+        return String(ref.dropLast())
     }
 
     private func dismissPlayer() {

@@ -100,7 +100,7 @@ final class NatiAPI {
             attempts += 1
         } while nextPage != nil && attempts < 3
 
-        let badHosts = ["uqload", "mixdrop"]
+        let badHosts = ["mixdrop"]
         let filtered = allSources.filter { src in
             !badHosts.contains(where: { src.url.lowercased().contains($0) })
         }
@@ -174,10 +174,15 @@ final class NatiAPI {
                             let serverStr: String
                             if let host = item["host"] as? String, !host.isEmpty {
                                 serverStr = host
+                            } else if let urlHost = URL(string: itemUrl)?.host?.lowercased() {
+                                let parts = urlHost.split(separator: ".")
+                                if parts.count >= 2 {
+                                    serverStr = String(parts[parts.count - 2])
+                                } else {
+                                    serverStr = urlHost
+                                }
                             } else if let server = item["server"] as? Int {
                                 serverStr = "Serveur \(server)"
-                            } else if let title = item["title"] as? String, !title.isEmpty {
-                                serverStr = title
                             } else {
                                 serverStr = ""
                             }
