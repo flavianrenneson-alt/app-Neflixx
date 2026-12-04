@@ -86,10 +86,10 @@ final class NatiAPI {
         } while nextPage != nil && attempts < 3
 
         let badHosts = ["uqload", "mixdrop"]
-        let sorted = allSources.sorted { a, b in
-            let aIsBad = badHosts.contains(where: { a.url.lowercased().contains($0) })
-            let bIsBad = badHosts.contains(where: { b.url.lowercased().contains($0) })
-            if aIsBad != bIsBad { return !aIsBad }
+        let filtered = allSources.filter { src in
+            !badHosts.contains(where: { src.url.lowercased().contains($0) })
+        }
+        let sorted = filtered.sorted { a, b in
             let qualityOrder = ["1080p": 0, "720p": 1, "480p": 2]
             let aQ = qualityOrder.first(where: { a.quality.contains($0.key) })?.value ?? 3
             let bQ = qualityOrder.first(where: { b.quality.contains($0.key) })?.value ?? 3
