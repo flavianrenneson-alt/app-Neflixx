@@ -62,13 +62,7 @@ class DownloadManager: NSObject, ObservableObject {
     }
 
     private func startHLSDownload(id: String, url: URL, title: String) {
-        let referer = PlayerView.refererForURL(url)
-        let origin = PlayerView.originForURL(url)
-        let headers: [String: String] = [
-            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15",
-            "Referer": referer,
-            "Origin": origin
-        ]
+        let headers = PlayerView.headersForURL(url)
         let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let sanitized = title.replacingOccurrences(of: "[^a-zA-Z0-9 ]", with: "", options: .regularExpression)
 
@@ -83,8 +77,10 @@ class DownloadManager: NSObject, ObservableObject {
 
     private func startRegularDownload(id: String, url: URL) {
         var request = URLRequest(url: url)
-        request.setValue(PlayerView.refererForURL(url), forHTTPHeaderField: "Referer")
-        request.setValue(PlayerView.originForURL(url), forHTTPHeaderField: "Origin")
+        let headers = PlayerView.headersForURL(url)
+        for (key, value) in headers where key != "User-Agent" {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
 
         let task = regularSession.downloadTask(with: request)
         task.taskDescription = id

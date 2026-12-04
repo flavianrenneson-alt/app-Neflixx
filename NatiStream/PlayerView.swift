@@ -74,12 +74,7 @@ struct PlayerView: View {
         try? audioSession.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
         try? audioSession.setActive(true)
 
-        let referer = Self.refererForURL(videoURL)
-        let headers: [String: String] = [
-            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15",
-            "Referer": referer,
-            "Origin": Self.originForURL(videoURL)
-        ]
+        let headers = Self.headersForURL(videoURL)
         let asset = AVURLAsset(url: videoURL, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
         item.preferredMaximumResolution = CGSize(width: 1920, height: 1080)
@@ -145,29 +140,42 @@ struct PlayerView: View {
         avPlayer.play()
     }
 
-    static func refererForURL(_ url: URL) -> String {
-        let host = url.host?.lowercased() ?? ""
-        if host.contains("uqload") {
-            return "https://uqload.vc/"
-        } else if host.contains("mixdrop") {
-            return "https://mixdrop.ag/"
-        } else if host.contains("vidoza") {
-            return "https://vidoza.net/"
-        } else if host.contains("doodstream") || host.contains("dood") {
-            return "https://doodstream.com/"
-        } else if host.contains("streamtape") {
-            return "https://streamtape.com/"
-        } else if host.contains("voe") {
-            return "https://voe.sx/"
-        } else if host.contains("filemoon") {
-            return "https://filemoon.sx/"
-        }
-        return "https://natistream.fr/"
-    }
+    static let noRefererHosts = ["mugiwara", "hscow"]
 
-    static func originForURL(_ url: URL) -> String {
-        let ref = refererForURL(url)
-        return String(ref.dropLast())
+    static func headersForURL(_ url: URL) -> [String: String] {
+        let host = url.host?.lowercased() ?? ""
+
+        if noRefererHosts.contains(where: { host.contains($0) }) {
+            return [
+                "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15"
+            ]
+        }
+
+        let referer: String
+        if host.contains("uqload") {
+            referer = "https://uqload.vc/"
+        } else if host.contains("mixdrop") {
+            referer = "https://mixdrop.ag/"
+        } else if host.contains("vidoza") || host.contains("vidzy") {
+            referer = "https://vidoza.net/"
+        } else if host.contains("doodstream") || host.contains("dood") {
+            referer = "https://doodstream.com/"
+        } else if host.contains("streamtape") {
+            referer = "https://streamtape.com/"
+        } else if host.contains("voe") {
+            referer = "https://voe.sx/"
+        } else if host.contains("filemoon") {
+            referer = "https://filemoon.sx/"
+        } else {
+            referer = "https://natistream.fr/"
+        }
+
+        let origin = String(referer.dropLast())
+        return [
+            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15",
+            "Referer": referer,
+            "Origin": origin
+        ]
     }
 
     private func dismissPlayer() {
