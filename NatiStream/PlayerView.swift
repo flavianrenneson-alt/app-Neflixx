@@ -11,17 +11,22 @@ struct PlayerView: View {
     @EnvironmentObject var downloadManager: DownloadManager
     @State private var player: AVPlayer?
     @State private var timeObserver: Any?
+    @State private var statusObserver: NSKeyValueObservation?
+    @State private var errorMessage: String?
+    @State private var isLoading = true
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            if let player = player {
+            if let player = player, errorMessage == nil {
                 VideoPlayerWrapper(player: player, onDismiss: {
                     dismissPlayer()
                 })
                 .ignoresSafeArea()
-            } else {
+            }
+
+            if isLoading && errorMessage == nil {
                 VStack(spacing: 12) {
                     ProgressView()
                         .tint(.white)
@@ -29,6 +34,33 @@ struct PlayerView: View {
                     Text("Chargement...")
                         .font(.system(size: 14))
                         .foregroundColor(Color(white: 0.5))
+                }
+            }
+
+            if let error = errorMessage {
+                VStack(spacing: 16) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 40))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                    Text("Lecture impossible")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.white)
+                    Text(error)
+                        .font(.system(size: 14))
+                        .foregroundColor(Color(white: 0.5))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 40)
+                    Button {
+                        dismissPlayer()
+                    } label: {
+                        Text("Retour")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 30)
+                            .padding(.vertical, 10)
+                            .background(Color.white)
+                            .clipShape(Capsule())
+                    }
                 }
             }
         }
@@ -59,6 +91,31 @@ struct PlayerView: View {
 
         if #available(iOS 16.0, *) {
             avPlayer.defaultRate = 1.0
+        }
+
+        statusObserver = item.observe(\.status, options: [.new]) { [self] playerItem, _ in
+            DispatchQueue.main.async {
+                switch playerItem.status {
+                case .readyToPlay:
+                    self.isLoading = false
+                case .failed:
+                    let desc = playerItem.error?.localizedDescription ?? "Source indisponible"
+                    self.errorMessage = desc
+                    self.isLoading = false
+                default:
+                    break
+                }
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { _ in
+            if self.errorMessage == nil {
+                self.errorMessage = "La lecture a echoue"
+            }
         }
 
         if let media = media, let wp = ContinueWatchingManager.shared.getProgress(tmdbId: media.tmdbId) {
@@ -108,6 +165,9 @@ struct PlayerView: View {
 
     private func teardownPlayer() {
         saveProgressNow()
+        statusObserver?.invalidate()
+        statusObserver = nil
+        NotificationCenter.default.removeObserver(self, name: .AVPlayerItemFailedToPlayToEndTime, object: player?.currentItem)
         if let observer = timeObserver {
             player?.removeTimeObserver(observer)
             timeObserver = nil

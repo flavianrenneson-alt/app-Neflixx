@@ -10,6 +10,7 @@ struct SearchView: View {
     @State private var trendingItems: [NatiMedia] = []
     @EnvironmentObject var downloadManager: DownloadManager
     @StateObject private var watchlist = WatchlistManager.shared
+    @StateObject private var continueWatching = ContinueWatchingManager.shared
 
     private let columns = [
         GridItem(.flexible(), spacing: 8),

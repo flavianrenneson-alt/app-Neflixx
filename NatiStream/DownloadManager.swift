@@ -21,7 +21,7 @@ class DownloadManager: NSObject, ObservableObject {
     override init() {
         super.init()
 
-        let bgConfig = URLSessionConfiguration.background(withIdentifier: "fr.natistream.dl.\(Int(Date().timeIntervalSince1970))")
+        let bgConfig = URLSessionConfiguration.background(withIdentifier: "fr.natistream.downloads")
         bgConfig.isDiscretionary = false
         bgConfig.sessionSendsLaunchEvents = true
         bgConfig.httpAdditionalHeaders = [
@@ -31,7 +31,7 @@ class DownloadManager: NSObject, ObservableObject {
         ]
         regularSession = URLSession(configuration: bgConfig, delegate: self, delegateQueue: .main)
 
-        let hlsConfig = URLSessionConfiguration.background(withIdentifier: "fr.natistream.hls.\(Int(Date().timeIntervalSince1970))")
+        let hlsConfig = URLSessionConfiguration.background(withIdentifier: "fr.natistream.hlsdownloads")
         hlsConfig.isDiscretionary = false
         hlsConfig.sessionSendsLaunchEvents = true
         hlsConfig.httpAdditionalHeaders = bgConfig.httpAdditionalHeaders
@@ -48,16 +48,21 @@ class DownloadManager: NSObject, ObservableObject {
         activeDownloads.append(download)
         speedTrackers[id] = SpeedTracker()
 
-        let urlStr = url.absoluteString.lowercased()
-        if urlStr.contains(".m3u8") || urlStr.contains("master") {
+        if isHLSURL(url) {
             startHLSDownload(id: id, url: url, title: title)
         } else {
             startRegularDownload(id: id, url: url)
         }
     }
 
+    private func isHLSURL(_ url: URL) -> Bool {
+        let path = url.path.lowercased()
+        let query = (url.query ?? "").lowercased()
+        return path.hasSuffix(".m3u8") || path.contains(".m3u8") || query.contains(".m3u8")
+    }
+
     private func startHLSDownload(id: String, url: URL, title: String) {
-        let headers = [
+        let headers: [String: String] = [
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15",
             "Referer": "https://natistream.fr/",
             "Origin": "https://natistream.fr"
@@ -197,7 +202,7 @@ class DownloadManager: NSObject, ObservableObject {
     }
 }
 
-// MARK: - Regular downloads (MP4) + shared error handling
+// MARK: - URLSessionDownloadDelegate (MP4 + shared error handling)
 extension DownloadManager: URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let id = downloadTask.taskDescription else { return }
@@ -211,7 +216,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
         updateProgress(id: id, progress: progress, bytesWritten: bytesWritten, totalBytes: totalBytesExpectedToWrite, downloadedBytes: totalBytesWritten)
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    @objc func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let id = task.taskDescription else { return }
         if let error = error as NSError?, error.code != NSURLErrorCancelled {
             handleError(id: id)
@@ -221,7 +226,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
     }
 }
 
-// MARK: - HLS downloads
+// MARK: - AVAssetDownloadDelegate (HLS)
 extension DownloadManager: AVAssetDownloadDelegate {
     func urlSession(_ session: URLSession, assetDownloadTask: AVAssetDownloadTask, didFinishDownloadingTo location: URL) {
         guard let id = assetDownloadTask.taskDescription else { return }

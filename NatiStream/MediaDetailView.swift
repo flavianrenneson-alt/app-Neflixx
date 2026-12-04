@@ -180,6 +180,20 @@ struct MediaDetailView: View {
             }
             .disabled(isLoadingSources)
 
+            Button { Task { await loadAndDownload() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.to.line").font(.system(size: 14))
+                    Text("Telecharger")
+                        .font(.system(size: 15, weight: .bold))
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color(white: 0.15))
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+            }
+            .disabled(isLoadingSources)
+
             HStack(spacing: 20) {
                 actionButton(
                     icon: watchlist.isInList(media.tmdbId) ? "checkmark" : "plus",
@@ -188,10 +202,6 @@ struct MediaDetailView: View {
                     watchlist.toggle(media)
                     haptic()
                     showToastMsg(watchlist.isInList(media.tmdbId) ? "Ajoute a Ma liste" : "Retire de Ma liste")
-                }
-
-                actionButton(icon: "arrow.down.to.line", label: "Enregistrer") {
-                    Task { await loadAndDownload() }
                 }
 
                 actionButton(icon: "hand.thumbsup", label: "J'aime") {
@@ -277,6 +287,7 @@ struct MediaDetailView: View {
                                 selectedSeason = season.number
                                 selectedEpisode = 1
                                 sources = []
+                                errorMessage = nil
                             } label: {
                                 VStack(spacing: 2) {
                                     Text("S\(season.number)")
@@ -300,6 +311,7 @@ struct MediaDetailView: View {
                         Button {
                             selectedEpisode = ep
                             sources = []
+                            errorMessage = nil
                             Task { await loadAndPlay() }
                         } label: {
                             HStack(spacing: 12) {
@@ -370,7 +382,7 @@ struct MediaDetailView: View {
                             .foregroundColor(index == 0 ? Color(red: 0.9, green: 0.04, blue: 0.05) : Color(white: 0.5))
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(source.title.isEmpty ? "Source \(index + 1)" : source.title)
+                            Text(source.host.isEmpty ? (source.title.isEmpty ? "Source \(index + 1)" : source.title) : source.host)
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(.white)
                             HStack(spacing: 6) {
@@ -380,7 +392,7 @@ struct MediaDetailView: View {
                                         .foregroundColor(.white)
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
-                                        .background(Color(white: 0.15))
+                                        .background(source.quality.contains("1080") ? Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.5) : Color(white: 0.15))
                                         .clipShape(RoundedRectangle(cornerRadius: 3))
                                 }
                                 if !source.language.isEmpty {
@@ -463,10 +475,10 @@ struct MediaDetailView: View {
             )
             sources = fetched
             if sources.isEmpty {
-                errorMessage = "Aucune source disponible — le contenu n'est peut-etre pas encore sorti"
+                errorMessage = "Aucune source disponible"
             }
         } catch {
-            errorMessage = "Erreur reseau"
+            errorMessage = "Erreur reseau — verifiez votre connexion"
         }
         isLoadingSources = false
         return !sources.isEmpty
@@ -486,7 +498,7 @@ struct MediaDetailView: View {
             let type: ContentType = media.isMovie ? .film : .serie
             downloadManager.startDownload(url: url, title: media.title, type: type)
             haptic()
-            showToastMsg("Enregistrement lance")
+            showToastMsg("Telechargement lance")
         }
     }
 

@@ -20,7 +20,7 @@ final class NatiAPI {
 
         let sourceConfig = URLSessionConfiguration.default
         sourceConfig.httpAdditionalHeaders = config.httpAdditionalHeaders
-        sourceConfig.timeoutIntervalForRequest = 35
+        sourceConfig.timeoutIntervalForRequest = 45
         sourceConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
         sourceSession = URLSession(configuration: sourceConfig)
     }
@@ -75,21 +75,30 @@ final class NatiAPI {
         var allSources: [VideoSource] = []
         var nextPage: Int? = nil
         var attempts = 0
+        var previousURLs = Set<String>()
 
         repeat {
             let batch = try await fetchSourcePage(tmdbId: tmdbId, type: type, season: season, episode: episode, next: nextPage)
+            let newURLs = Set(batch.sources.map { $0.url })
+
+            if !newURLs.isEmpty && newURLs == previousURLs {
+                break
+            }
+            previousURLs = newURLs
+
             for src in batch.sources {
                 if !allSources.contains(where: { $0.url == src.url }) {
                     allSources.append(src)
                 }
             }
-            if batch.hasMore && batch.next != nil {
+
+            if batch.hasMore && batch.next != nil && batch.next != nextPage {
                 nextPage = batch.next
             } else {
                 nextPage = nil
             }
             attempts += 1
-        } while nextPage != nil && attempts < 5
+        } while nextPage != nil && attempts < 3
 
         let badHosts = ["uqload", "mixdrop"]
         let filtered = allSources.filter { src in
@@ -167,6 +176,8 @@ final class NatiAPI {
                                 serverStr = host
                             } else if let server = item["server"] as? Int {
                                 serverStr = "Serveur \(server)"
+                            } else if let title = item["title"] as? String, !title.isEmpty {
+                                serverStr = title
                             } else {
                                 serverStr = ""
                             }

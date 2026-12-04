@@ -326,7 +326,7 @@ struct ProfileView: View {
                         .foregroundColor(.white)
                 }
 
-                Text("Version 3.1")
+                Text("Version 4.0")
                     .font(.system(size: 15))
                     .foregroundColor(Color(white: 0.5))
 
@@ -418,7 +418,7 @@ struct ProfileView: View {
     }
 
     private var versionLabel: some View {
-        Text("NatiStream v3.1 — Sans pub — 1080p — Natif")
+        Text("NatiStream v4.0 — Sans pub — 1080p — Natif")
             .font(.system(size: 12))
             .foregroundColor(Color(white: 0.3))
             .padding(.top, 8)
