@@ -69,6 +69,14 @@ struct HomeView: View {
             }
             .navigationBarHidden(true)
             .task { await loadContent() }
+            .onReceive(NotificationCenter.default.publisher(for: .openMedia)) { notif in
+                if let media = notif.object as? NatiMedia {
+                    selectedMedia = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        selectedMedia = media
+                    }
+                }
+            }
             .sheet(item: $selectedMedia) { media in
                 MediaDetailView(media: media)
                     .environmentObject(downloadManager)

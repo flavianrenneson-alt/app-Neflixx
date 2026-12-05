@@ -17,8 +17,18 @@ struct MediaDetailView: View {
     @State private var isLoadingSeasons = false
     @State private var similarContent: [NatiMedia] = []
     @State private var isLoadingSimilar = false
+    @State private var similarMedia: NatiMedia?
     @StateObject private var watchlist = WatchlistManager.shared
     @StateObject private var continueWatching = ContinueWatchingManager.shared
+
+    private var hasNextEpisode: Bool {
+        guard !media.isMovie else { return false }
+        if selectedEpisode < currentEpisodeCount { return true }
+        if let nextSeason = seasons.first(where: { $0.number == selectedSeason + 1 }), nextSeason.episodeCount > 0 {
+            return true
+        }
+        return false
+    }
 
     var body: some View {
         ZStack {
@@ -76,16 +86,38 @@ struct MediaDetailView: View {
             }
         }
         .task {
-            if !media.isMovie { await loadTVDetails() }
+            if !media.isMovie {
+                await loadTVDetails()
+                restoreEpisodeFromProgress()
+            }
             await loadSimilar()
         }
         .fullScreenCover(isPresented: $showPlayer) {
             if let idx = selectedSourceIndex, idx < sources.count,
                let url = URL(string: sources[idx].url) {
-                PlayerView(videoURL: url, title: media.title, media: media, sourceURL: sources[idx].url, onDismiss: { showPlayer = false })
-                    .environmentObject(downloadManager)
+                PlayerView(
+                    videoURL: url,
+                    title: playerTitle,
+                    media: media,
+                    sourceURL: sources[idx].url,
+                    season: media.isMovie ? nil : selectedSeason,
+                    episode: media.isMovie ? nil : selectedEpisode,
+                    hasNextEpisode: hasNextEpisode,
+                    onNextEpisode: { advanceToNextEpisode() },
+                    onDismiss: { showPlayer = false }
+                )
+                .environmentObject(downloadManager)
             }
         }
+        .sheet(item: $similarMedia) { item in
+            MediaDetailView(media: item)
+                .environmentObject(downloadManager)
+        }
+    }
+
+    private var playerTitle: String {
+        if media.isMovie { return media.title }
+        return "\(media.title) — S\(selectedSeason) E\(selectedEpisode)"
     }
 
     private var backdropSection: some View {
@@ -136,30 +168,43 @@ struct MediaDetailView: View {
                     .padding(.vertical, 2)
                     .background(Color.white.opacity(0.12))
                     .clipShape(Capsule())
-                Text("1080p")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(Color(red: 0.9, green: 0.04, blue: 0.05))
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                if !media.isMovie {
+                    Text("S\(selectedSeason) E\(selectedEpisode)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                }
             }
 
             if let wp = continueWatching.getProgress(tmdbId: media.tmdbId) {
-                HStack(spacing: 0) {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Rectangle().fill(Color(white: 0.2))
-                            Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
-                                .frame(width: geo.size.width * wp.progress)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 0) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Rectangle().fill(Color(white: 0.2))
+                                Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                    .frame(width: geo.size.width * wp.progress)
+                            }
+                        }
+                        .frame(height: 3)
+                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                    }
+                    HStack {
+                        Text(wp.remainingText)
+                            .font(.system(size: 11))
+                            .foregroundColor(Color(white: 0.4))
+                        if let epText = wp.episodeText {
+                            Text("·")
+                                .foregroundColor(Color(white: 0.3))
+                            Text(epText)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(Color(white: 0.5))
                         }
                     }
-                    .frame(height: 3)
-                    .clipShape(RoundedRectangle(cornerRadius: 2))
                 }
-                Text(wp.remainingText)
-                    .font(.system(size: 11))
-                    .foregroundColor(Color(white: 0.4))
             }
 
             Button { Task { await loadAndPlay() } } label: {
@@ -169,7 +214,7 @@ struct MediaDetailView: View {
                     } else {
                         Image(systemName: "play.fill").font(.system(size: 14))
                     }
-                    Text(isLoadingSources ? "Recherche..." : continueWatching.getProgress(tmdbId: media.tmdbId) != nil ? "Reprendre" : "Lecture")
+                    Text(playButtonText)
                         .font(.system(size: 15, weight: .bold))
                 }
                 .foregroundColor(.black)
@@ -245,6 +290,17 @@ struct MediaDetailView: View {
         .padding(.horizontal, 16)
     }
 
+    private var playButtonText: String {
+        if isLoadingSources { return "Recherche..." }
+        if let wp = continueWatching.getProgress(tmdbId: media.tmdbId), wp.progress > 0.02 {
+            if let epText = wp.episodeText {
+                return "Reprendre \(epText)"
+            }
+            return "Reprendre"
+        }
+        return "Lecture"
+    }
+
     private func actionButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) {
@@ -316,17 +372,36 @@ struct MediaDetailView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 ZStack {
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .fill(Color(white: 0.08))
-                                        .frame(width: 110, height: 62)
-                                    VStack(spacing: 2) {
-                                        Image(systemName: "play.fill")
-                                            .font(.system(size: 16))
-                                            .foregroundColor(.white.opacity(0.7))
-                                        Text("E\(ep)")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundColor(.white.opacity(0.5))
+                                    AsyncImage(url: media.backdropURL ?? media.posterURL) { phase in
+                                        if let image = phase.image {
+                                            image.resizable().aspectRatio(16/9, contentMode: .fill)
+                                        } else {
+                                            Rectangle().fill(Color(white: 0.08))
+                                        }
                                     }
+                                    .frame(width: 110, height: 62)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                                    Image(systemName: "play.fill")
+                                        .font(.system(size: 18))
+                                        .foregroundColor(.white)
+                                        .shadow(color: .black.opacity(0.6), radius: 3)
+
+                                    VStack {
+                                        Spacer()
+                                        HStack {
+                                            Spacer()
+                                            Text("E\(ep)")
+                                                .font(.system(size: 9, weight: .bold))
+                                                .foregroundColor(.white)
+                                                .padding(.horizontal, 4)
+                                                .padding(.vertical, 1)
+                                                .background(Color.black.opacity(0.7))
+                                                .clipShape(RoundedRectangle(cornerRadius: 3))
+                                                .padding(4)
+                                        }
+                                    }
+                                    .frame(width: 110, height: 62)
                                 }
 
                                 VStack(alignment: .leading, spacing: 3) {
@@ -336,6 +411,18 @@ struct MediaDetailView: View {
                                     Text("Saison \(selectedSeason)")
                                         .font(.system(size: 11))
                                         .foregroundColor(Color(white: 0.4))
+                                    if let wp = continueWatching.getProgress(tmdbId: media.tmdbId),
+                                       wp.season == selectedSeason, wp.episode == ep, wp.progress > 0.02 {
+                                        GeometryReader { geo in
+                                            ZStack(alignment: .leading) {
+                                                Rectangle().fill(Color(white: 0.2))
+                                                Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                                    .frame(width: geo.size.width * wp.progress)
+                                            }
+                                        }
+                                        .frame(height: 2)
+                                        .clipShape(RoundedRectangle(cornerRadius: 1))
+                                    }
                                 }
 
                                 Spacer()
@@ -400,9 +487,6 @@ struct MediaDetailView: View {
                                         .font(.system(size: 10, weight: .medium))
                                         .foregroundColor(Color(white: 0.5))
                                 }
-                                Text(source.type.uppercased())
-                                    .font(.system(size: 10))
-                                    .foregroundColor(Color(white: 0.3))
                             }
                         }
 
@@ -441,24 +525,57 @@ struct MediaDetailView: View {
             ], spacing: 8) {
                 ForEach(similarContent) { item in
                     Button {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            NotificationCenter.default.post(name: .openMedia, object: item)
-                        }
+                        similarMedia = item
                     } label: {
-                        AsyncImage(url: item.posterURL) { phase in
-                            if let image = phase.image {
-                                image.resizable().aspectRatio(2/3, contentMode: .fill)
-                            } else {
-                                ShimmerView()
+                        VStack(spacing: 3) {
+                            AsyncImage(url: item.posterURL) { phase in
+                                if let image = phase.image {
+                                    image.resizable().aspectRatio(2/3, contentMode: .fill)
+                                } else {
+                                    ShimmerView()
+                                }
                             }
+                            .aspectRatio(2/3, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                            Text(item.title)
+                                .font(.system(size: 10))
+                                .foregroundColor(Color(white: 0.4))
+                                .lineLimit(1)
                         }
-                        .aspectRatio(2/3, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.plain)
                 }
             }
+        }
+    }
+
+    private func restoreEpisodeFromProgress() {
+        if let wp = continueWatching.getProgress(tmdbId: media.tmdbId) {
+            if let s = wp.season, let e = wp.episode {
+                if seasons.contains(where: { $0.number == s }) {
+                    selectedSeason = s
+                    selectedEpisode = e
+                }
+            }
+        }
+    }
+
+    private func advanceToNextEpisode() {
+        showPlayer = false
+        if selectedEpisode < currentEpisodeCount {
+            selectedEpisode += 1
+        } else if let nextSeason = seasons.first(where: { $0.number == selectedSeason + 1 }) {
+            selectedSeason = nextSeason.number
+            selectedEpisode = 1
+        } else {
+            return
+        }
+        sources = []
+        errorMessage = nil
+        Task {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            await loadAndPlay()
         }
     }
 
@@ -496,7 +613,8 @@ struct MediaDetailView: View {
            let first = sources.first,
            let url = URL(string: first.url) {
             let type: ContentType = media.isMovie ? .film : .serie
-            downloadManager.startDownload(url: url, title: media.title, type: type)
+            let dlTitle = media.isMovie ? media.title : "\(media.title) S\(selectedSeason)E\(selectedEpisode)"
+            downloadManager.startDownload(url: url, title: dlTitle, type: type)
             haptic()
             showToastMsg("Telechargement lance")
         }

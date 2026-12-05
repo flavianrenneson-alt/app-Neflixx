@@ -243,10 +243,11 @@ extension DownloadManager: AVAssetDownloadDelegate {
         let expected = timeRangeExpectedToLoad.duration.seconds
         let progress = expected > 0 ? min(loaded / expected, 1.0) : 0
 
-        let estimatedTotal: Int64 = 500_000_000
-        let downloadedEst = Int64(progress * Double(estimatedTotal))
-
-        updateProgress(id: id, progress: progress, bytesWritten: Int64(loaded * 100_000), totalBytes: estimatedTotal, downloadedBytes: downloadedEst)
+        guard let idx = activeDownloads.firstIndex(where: { $0.id == id }) else { return }
+        activeDownloads[idx].progress = progress
+        activeDownloads[idx].speed = -1
+        activeDownloads[idx].totalBytes = 0
+        activeDownloads[idx].downloadedBytes = 0
     }
 }
 
@@ -261,6 +262,7 @@ struct ActiveDownload: Identifiable {
     var downloadedBytes: Int64
 
     var speedText: String {
+        if speed < 0 { return "" }
         if speed > 1_000_000 {
             return String(format: "%.1f MB/s", speed / 1_000_000)
         } else if speed > 1000 {
@@ -270,6 +272,9 @@ struct ActiveDownload: Identifiable {
     }
 
     var sizeText: String {
+        if totalBytes <= 0 && downloadedBytes <= 0 {
+            return "\(Int(progress * 100))%"
+        }
         let dl = ByteCountFormatter.string(fromByteCount: downloadedBytes, countStyle: .file)
         if totalBytes > 0 {
             let total = ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)

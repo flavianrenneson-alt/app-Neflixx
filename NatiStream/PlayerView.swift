@@ -7,6 +7,10 @@ struct PlayerView: View {
     let title: String
     var media: NatiMedia?
     var sourceURL: String?
+    var season: Int?
+    var episode: Int?
+    var hasNextEpisode: Bool = false
+    var onNextEpisode: (() -> Void)?
     let onDismiss: () -> Void
     @EnvironmentObject var downloadManager: DownloadManager
     @State private var player: AVPlayer?
@@ -14,6 +18,9 @@ struct PlayerView: View {
     @State private var statusObserver: NSKeyValueObservation?
     @State private var errorMessage: String?
     @State private var isLoading = true
+    @State private var showNextEpisode = false
+    @State private var secondsRemaining: Int = 0
+    @State private var autoNextTimer: Timer?
 
     var body: some View {
         ZStack {
@@ -63,6 +70,40 @@ struct PlayerView: View {
                     }
                 }
             }
+
+            if showNextEpisode && hasNextEpisode {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button {
+                            goToNextEpisode()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "forward.fill")
+                                    .font(.system(size: 14))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Episode suivant")
+                                        .font(.system(size: 14, weight: .bold))
+                                    if secondsRemaining > 0 {
+                                        Text("dans \(secondsRemaining)s")
+                                            .font(.system(size: 11))
+                                            .foregroundColor(.white.opacity(0.7))
+                                    }
+                                }
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 12)
+                            .background(Color(white: 0.15).opacity(0.95))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        .padding(.trailing, 20)
+                        .padding(.bottom, 100)
+                    }
+                }
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
         .onAppear { setupPlayer() }
         .onDisappear { teardownPlayer() }
@@ -105,6 +146,18 @@ struct PlayerView: View {
         }
 
         NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { _ in
+            if self.hasNextEpisode {
+                self.goToNextEpisode()
+            } else {
+                self.dismissPlayer()
+            }
+        }
+
+        NotificationCenter.default.addObserver(
             forName: .AVPlayerItemFailedToPlayToEndTime,
             object: item,
             queue: .main
@@ -115,12 +168,14 @@ struct PlayerView: View {
         }
 
         if let media = media, let wp = ContinueWatchingManager.shared.getProgress(tmdbId: media.tmdbId) {
-            let seekTime = CMTime(seconds: wp.currentTime, preferredTimescale: 600)
-            avPlayer.seek(to: seekTime)
+            if season == wp.season && episode == wp.episode && wp.currentTime > 5 {
+                let seekTime = CMTime(seconds: wp.currentTime, preferredTimescale: 600)
+                avPlayer.seek(to: seekTime)
+            }
         }
 
-        let interval = CMTime(seconds: 5, preferredTimescale: 600)
-        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
+        let interval = CMTime(seconds: 2, preferredTimescale: 600)
+        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [self] time in
             guard let media = self.media,
                   let sourceURL = self.sourceURL,
                   let duration = avPlayer.currentItem?.duration,
@@ -128,16 +183,35 @@ struct PlayerView: View {
             let currentSec = time.seconds
             let durationSec = duration.seconds
             guard durationSec > 0 else { return }
+
             ContinueWatchingManager.shared.saveProgress(
                 media: media,
                 currentTime: currentSec,
                 duration: durationSec,
-                sourceURL: sourceURL
+                sourceURL: sourceURL,
+                season: self.season,
+                episode: self.episode
             )
+
+            let remaining = durationSec - currentSec
+            if self.hasNextEpisode && remaining <= 30 && remaining > 0 {
+                self.secondsRemaining = Int(remaining)
+                if !self.showNextEpisode {
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        self.showNextEpisode = true
+                    }
+                }
+            }
         }
 
         self.player = avPlayer
         avPlayer.play()
+    }
+
+    private func goToNextEpisode() {
+        saveProgressNow()
+        teardownPlayer()
+        onNextEpisode?()
     }
 
     static let noRefererHosts = ["mugiwara", "hscow"]
@@ -193,15 +267,21 @@ struct PlayerView: View {
             media: media,
             currentTime: player.currentTime().seconds,
             duration: duration.seconds,
-            sourceURL: sourceURL
+            sourceURL: sourceURL,
+            season: season,
+            episode: episode
         )
     }
 
     private func teardownPlayer() {
-        saveProgressNow()
+        autoNextTimer?.invalidate()
+        autoNextTimer = nil
         statusObserver?.invalidate()
         statusObserver = nil
-        NotificationCenter.default.removeObserver(self, name: .AVPlayerItemFailedToPlayToEndTime, object: player?.currentItem)
+        if let item = player?.currentItem {
+            NotificationCenter.default.removeObserver(self, name: .AVPlayerItemDidPlayToEndTime, object: item)
+            NotificationCenter.default.removeObserver(self, name: .AVPlayerItemFailedToPlayToEndTime, object: item)
+        }
         if let observer = timeObserver {
             player?.removeTimeObserver(observer)
             timeObserver = nil

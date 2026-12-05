@@ -7,11 +7,16 @@ final class ContinueWatchingManager: ObservableObject {
 
     private init() { load() }
 
-    func saveProgress(media: NatiMedia, currentTime: Double, duration: Double, sourceURL: String) {
+    func saveProgress(media: NatiMedia, currentTime: Double, duration: Double, sourceURL: String, season: Int? = nil, episode: Int? = nil) {
         guard duration > 0 else { return }
         let progress = currentTime / duration
-        if progress > 0.95 {
-            items.removeAll { $0.tmdbId == media.tmdbId }
+
+        if progress > 0.93 {
+            if season != nil {
+                items.removeAll { $0.tmdbId == media.tmdbId }
+            } else {
+                items.removeAll { $0.tmdbId == media.tmdbId }
+            }
             save()
             return
         }
@@ -27,12 +32,34 @@ final class ContinueWatchingManager: ObservableObject {
             duration: duration,
             progress: progress,
             sourceURL: sourceURL,
-            lastWatched: Date()
+            lastWatched: Date(),
+            season: season,
+            episode: episode
         )
 
         items.removeAll { $0.tmdbId == media.tmdbId }
         items.insert(wp, at: 0)
-        if items.count > 20 { items = Array(items.prefix(20)) }
+        if items.count > 30 { items = Array(items.prefix(30)) }
+        save()
+    }
+
+    func markEpisodeComplete(media: NatiMedia, season: Int, episode: Int, nextSeason: Int, nextEpisode: Int, sourceURL: String) {
+        items.removeAll { $0.tmdbId == media.tmdbId }
+        let wp = WatchProgress(
+            tmdbId: media.tmdbId,
+            title: media.title,
+            poster: media.poster,
+            backdrop: media.backdrop,
+            type: media.type,
+            currentTime: 0,
+            duration: 1,
+            progress: 0,
+            sourceURL: sourceURL,
+            lastWatched: Date(),
+            season: nextSeason,
+            episode: nextEpisode
+        )
+        items.insert(wp, at: 0)
         save()
     }
 
@@ -75,6 +102,8 @@ struct WatchProgress: Codable, Identifiable {
     let progress: Double
     let sourceURL: String
     let lastWatched: Date
+    var season: Int?
+    var episode: Int?
     var id: Int { tmdbId }
 
     var remainingText: String {
@@ -82,7 +111,15 @@ struct WatchProgress: Codable, Identifiable {
         if remaining > 3600 {
             return "\(remaining / 3600)h \((remaining % 3600) / 60)min restantes"
         }
+        if remaining < 60 {
+            return "\(max(1, remaining))s restantes"
+        }
         return "\(remaining / 60) min restantes"
+    }
+
+    var episodeText: String? {
+        guard let s = season, let e = episode else { return nil }
+        return "S\(s) E\(e)"
     }
 
     var posterURL: URL? {

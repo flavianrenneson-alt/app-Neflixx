@@ -71,8 +71,16 @@ struct DownloadsView: View {
         }
         .fullScreenCover(item: $playingMedia) { media in
             let url = downloadManager.localURL(for: media)
-            PlayerView(videoURL: url, title: media.title, onDismiss: { playingMedia = nil })
-                .environmentObject(downloadManager)
+            PlayerView(videoURL: url, title: media.title, onDismiss: {
+                playingMedia = nil
+            })
+            .environmentObject(downloadManager)
+            .onAppear {
+                downloadManager.objectWillChange.send()
+            }
+        }
+        .onChange(of: downloadManager.completedMedia.count) { _ in
+            downloadManager.objectWillChange.send()
         }
     }
 
@@ -213,12 +221,6 @@ struct DownloadsView: View {
 
             Spacer()
 
-            Button { playingMedia = media } label: {
-                Image(systemName: "play.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundColor(.white)
-            }
-
             Button { downloadManager.deleteMedia(media) } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 16))
@@ -227,5 +229,7 @@ struct DownloadsView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        .contentShape(Rectangle())
+        .onTapGesture { playingMedia = media }
     }
 }
