@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=375, initial-scale=1, maximum-scale=1">
+<title>NatiStream - Test</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; color:#fff; font-family:-apple-system,BlinkMacSystemFont,sans-serif; max-width:390px; margin:0 auto; min-height:100vh; overflow-x:hidden; }
+.header { display:flex; align-items:center; justify-content:space-between; padding:12px 16px 8px; position:sticky; top:0; background:#000; z-index:100; }
+.logo span:first-child { font-weight:900; font-size:20px; color:#e60a0d; }
+.logo span:last-child { font-weight:300; font-size:20px; color:rgba(255,255,255,0.9); }
+.search-box { margin:0 16px 12px; background:#1a1a1a; border-radius:8px; padding:10px 14px; display:flex; align-items:center; gap:8px; }
+.search-box input { background:none; border:none; color:#fff; font-size:15px; flex:1; outline:none; }
+.search-box input::placeholder { color:#555; }
+.section-title { font-size:13px; font-weight:700; color:rgba(255,255,255,0.5); text-transform:uppercase; letter-spacing:0.5px; padding:16px 16px 8px; }
+.row { display:flex; gap:10px; overflow-x:auto; padding:0 16px 8px; scrollbar-width:none; }
+.row::-webkit-scrollbar { display:none; }
+.card { flex-shrink:0; width:120px; cursor:pointer; transition:transform 0.2s; }
+.card:hover { transform:scale(1.05); }
+.card img { width:120px; height:180px; border-radius:6px; object-fit:cover; background:#111; }
+.card .title { font-size:11px; color:#aaa; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.detail-overlay { position:fixed; top:0; left:0; right:0; bottom:0; background:#000; z-index:200; overflow-y:auto; display:none; max-width:390px; margin:0 auto; }
+.detail-overlay.active { display:block; }
+.detail-backdrop { width:100%; height:220px; object-fit:cover; }
+.detail-back { position:absolute; top:12px; left:12px; background:rgba(0,0,0,0.6); border:none; color:#fff; width:32px; height:32px; border-radius:50%; font-size:18px; cursor:pointer; z-index:10; }
+.detail-content { padding:16px; margin-top:-30px; position:relative; }
+.detail-title { font-size:22px; font-weight:700; margin-bottom:4px; }
+.detail-meta { font-size:13px; color:#888; margin-bottom:12px; }
+.detail-overview { font-size:14px; color:#aaa; line-height:1.5; margin-bottom:16px; }
+.btn-play { width:100%; padding:12px; background:#e60a0d; border:none; color:#fff; font-size:16px; font-weight:600; border-radius:6px; cursor:pointer; margin-bottom:12px; }
+.btn-play:hover { background:#ff1a1d; }
+.btn-play:disabled { background:#333; color:#666; }
+.sources-list { margin-bottom:16px; }
+.source-item { display:flex; align-items:center; justify-content:space-between; padding:10px 12px; background:#111; border-radius:8px; margin-bottom:6px; cursor:pointer; }
+.source-item:hover { background:#1a1a1a; }
+.source-item.filtered { opacity:0.3; text-decoration:line-through; }
+.source-host { font-size:14px; font-weight:500; }
+.source-info { font-size:12px; color:#888; }
+.source-badge { font-size:11px; padding:3px 8px; border-radius:4px; font-weight:600; }
+.badge-ok { background:#1b5e20; color:#4caf50; }
+.badge-bad { background:#4a1010; color:#e53935; }
+.loading { text-align:center; padding:40px; color:#555; }
+.spinner { display:inline-block; width:24px; height:24px; border:3px solid #333; border-top-color:#e60a0d; border-radius:50%; animation:spin 0.8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.tab-bar { position:fixed; bottom:0; left:0; right:0; max-width:390px; margin:0 auto; display:flex; background:#0a0a0a; border-top:1px solid #1a1a1a; padding:8px 0 20px; z-index:100; }
+.tab { flex:1; text-align:center; cursor:pointer; color:#555; font-size:10px; }
+.tab.active { color:#fff; }
+.tab .icon { font-size:20px; display:block; margin-bottom:2px; }
+.player-overlay { position:fixed; top:0; left:0; right:0; bottom:0; background:#000; z-index:300; display:none; align-items:center; justify-content:center; flex-direction:column; max-width:390px; margin:0 auto; }
+.player-overlay.active { display:flex; }
+.player-overlay video { width:100%; max-height:70vh; }
+.player-close { position:absolute; top:16px; left:16px; background:rgba(0,0,0,0.6); border:none; color:#fff; width:36px; height:36px; border-radius:50%; font-size:20px; cursor:pointer; z-index:10; }
+.player-title { color:#fff; font-size:14px; padding:12px; text-align:center; }
+.player-error { color:#e53935; font-size:14px; padding:20px; text-align:center; }
+.debug-panel { background:#0d1117; border:1px solid #30363d; border-radius:8px; margin:12px 16px; padding:12px; font-family:monospace; font-size:11px; color:#8b949e; max-height:200px; overflow-y:auto; }
+.debug-panel .ok { color:#3fb950; }
+.debug-panel .err { color:#f85149; }
+.debug-panel .warn { color:#d29922; }
+.empty-state { text-align:center; padding:60px 20px; color:#333; }
+.empty-state .icon { font-size:50px; margin-bottom:12px; }
+.similar-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:0 16px 100px; }
+.similar-grid img { width:100%; aspect-ratio:2/3; border-radius:6px; object-fit:cover; background:#111; cursor:pointer; }
+body { padding-bottom:70px; }
+</style>
+</head>
+<body>
+
+<div id="home">
+  <div class="header">
+    <div class="logo"><span>NATI</span><span>STREAM</span></div>
+    <span style="font-size:12px;color:#555">Test Debug v1</span>
+  </div>
+
+  <div class="search-box">
+    <span style="color:#555">🔍</span>
+    <input type="text" id="searchInput" placeholder="Rechercher un film, une serie..." />
+  </div>
+
+  <div id="searchResults" style="display:none">
+    <div class="section-title">Resultats</div>
+    <div class="row" id="searchRow"></div>
+  </div>
+
+  <div id="catalog">
+    <div class="section-title">Trending Films</div>
+    <div class="row" id="trendingMovies"></div>
+
+    <div class="section-title">Trending Series</div>
+    <div class="row" id="trendingSeries"></div>
+
+    <div class="section-title">Action</div>
+    <div class="row" id="actionMovies"></div>
+
+    <div class="section-title">Anime</div>
+    <div class="row" id="animeRow"></div>
+  </div>
+
+  <div class="debug-panel" id="debugHome">
+    <div class="ok">Console API - en attente...</div>
+  </div>
+</div>
+
+<div class="detail-overlay" id="detail">
+  <button class="detail-back" onclick="closeDetail()">✕</button>
+  <img class="detail-backdrop" id="detailBackdrop" src="" />
+  <div class="detail-content">
+    <div class="detail-title" id="detailTitle"></div>
+    <div class="detail-meta" id="detailMeta"></div>
+    <div class="detail-overview" id="detailOverview"></div>
+    <button class="btn-play" id="btnPlay" onclick="playFirst()" disabled>Chargement des sources...</button>
+    <div class="section-title">Sources disponibles</div>
+    <div class="sources-list" id="sourcesList"></div>
+    <div class="debug-panel" id="debugSources"></div>
+    <div class="section-title" style="margin-top:16px">Similaires</div>
+    <div class="similar-grid" id="similarGrid"></div>
+  </div>
+</div>
+
+<div class="player-overlay" id="player">
+  <button class="player-close" onclick="closePlayer()">✕</button>
+  <div class="player-title" id="playerTitle"></div>
+  <video id="videoEl" controls playsinline></video>
+  <div class="player-error" id="playerError"></div>
+  <div class="debug-panel" id="debugPlayer"></div>
+</div>
+
+<div class="tab-bar">
+  <div class="tab active"><span class="icon">🏠</span>Accueil</div>
+  <div class="tab"><span class="icon">🔍</span>Recherche</div>
+  <div class="tab"><span class="icon">⬇️</span>Downloads</div>
+  <div class="tab"><span class="icon">👤</span>Profil</div>
+</div>
+
+<script>
+const BASE = 'https://natistream.fr';
+const IMG = 'https://image.tmdb.org/t/p';
+const BAD_HOSTS = ['uqload', 'mixdrop'];
+let currentMedia = null;
+let currentSources = [];
+
+function log(panelId, msg, type='ok') {
+  const p = document.getElementById(panelId);
+  if (!p) return;
+  const d = document.createElement('div');
+  d.className = type;
+  d.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  p.appendChild(d);
+  p.scrollTop = p.scrollHeight;
+}
+
+function makeCard(media, container) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  const poster = media.poster ? `${IMG}/w500${media.poster}` : '';
+  card.innerHTML = `<img src="${poster}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22120%22 height=%22180%22><rect fill=%22%23111%22 width=%22120%22 height=%22180%22/></svg>'" /><div class="title">${media.title||media.originalTitle||'?'}</div>`;
+  card.onclick = () => openDetail(media);
+  container.appendChild(card);
+}
+
+async function fetchJSON(url) {
+  const r = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://natistream.fr/', 'Origin': 'https://natistream.fr' }
+  });
+  return r.json();
+}
+
+async function loadCatalog() {
+  log('debugHome', 'Chargement du catalogue...');
+  try {
+    const [movies, series] = await Promise.all([
+      fetchJSON(`${BASE}/api/tmdb/list/trending?type=movie`),
+      fetchJSON(`${BASE}/api/tmdb/list/trending?type=tv`)
+    ]);
+
+    const mc = document.getElementById('trendingMovies');
+    const sc = document.getElementById('trendingSeries');
+    (movies.results||[]).forEach(m => { m.type='movie'; makeCard(m, mc); });
+    (series.results||[]).forEach(m => { m.type='tv'; makeCard(m, sc); });
+    log('debugHome', `Trending: ${(movies.results||[]).length} films, ${(series.results||[]).length} series`, 'ok');
+
+    const action = await fetchJSON(`${BASE}/api/tmdb/discover?type=movie&genre=28&page=1`);
+    const ac = document.getElementById('actionMovies');
+    (action.results||[]).forEach(m => { m.type='movie'; makeCard(m, ac); });
+    log('debugHome', `Action: ${(action.results||[]).length} films`, 'ok');
+
+    const anime = await fetchJSON(`${BASE}/api/tmdb/discover?type=tv&genre=16&lang=ja&page=1`);
+    const anc = document.getElementById('animeRow');
+    (anime.results||[]).forEach(m => { m.type='tv'; makeCard(m, anc); });
+    log('debugHome', `Anime: ${(anime.results||[]).length} series`, 'ok');
+
+  } catch(e) {
+    log('debugHome', `ERREUR catalogue: ${e.message}`, 'err');
+  }
+}
+
+async function openDetail(media) {
+  currentMedia = media;
+  currentSources = [];
+  document.getElementById('detail').classList.add('active');
+  document.getElementById('detailTitle').textContent = media.title || media.originalTitle || '?';
+  document.getElementById('detailMeta').textContent = `${media.year||media.releaseDate||'?'} · ${media.type||'?'} · ★ ${(media.rating||0).toFixed(1)}`;
+  document.getElementById('detailOverview').textContent = media.overview || '';
+  document.getElementById('detailBackdrop').src = media.backdrop ? `${IMG}/w1280${media.backdrop}` : '';
+  document.getElementById('btnPlay').disabled = true;
+  document.getElementById('btnPlay').textContent = 'Chargement des sources...';
+  document.getElementById('sourcesList').innerHTML = '';
+  document.getElementById('debugSources').innerHTML = '';
+  document.getElementById('similarGrid').innerHTML = '';
+
+  const tmdbId = media.tmdbId || media.id;
+  const type = media.type || 'movie';
+
+  log('debugSources', `Recherche sources pour ${media.title} (tmdbId=${tmdbId}, type=${type})...`);
+
+  // Load sources
+  try {
+    let url = `${BASE}/api/sources/stream?tmdbId=${tmdbId}&type=${type}`;
+    if (type === 'tv') url += '&season=1&episode=1';
+
+    const r = await fetch(url, {
+      headers: { 'Referer': 'https://natistream.fr/', 'Origin': 'https://natistream.fr', 'Accept': 'text/event-stream' }
+    });
+    const text = await r.text();
+    log('debugSources', `SSE recu: ${text.length} chars`, 'ok');
+
+    const blocks = text.split('\n\n');
+    let allSources = [];
+    let hasMore = false, next = null;
+
+    for (const block of blocks) {
+      const lines = block.split('\n');
+      let event = '', data = '';
+      for (const line of lines) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) data += line.slice(5).trim();
+      }
+      if (event === 'sources' && data) {
+        const items = JSON.parse(data);
+        allSources.push(...items);
+        log('debugSources', `Batch: ${items.length} sources`, 'ok');
+      } else if (event === 'done' && data) {
+        const d = JSON.parse(data);
+        hasMore = d.hasMore;
+        next = d.next;
+        log('debugSources', `Done: hasMore=${d.hasMore}, next=${d.next}, count=${d.count}`, 'ok');
+      }
+    }
+
+    // Pagination
+    let attempts = 0;
+    while (hasMore && allSources.length === 0 && next && attempts < 3) {
+      attempts++;
+      let pageUrl = `${BASE}/api/sources/stream?tmdbId=${tmdbId}&type=${type}&next=${next}`;
+      if (type === 'tv') pageUrl += '&season=1&episode=1';
+      log('debugSources', `Page suivante: next=${next}...`, 'warn');
+      const r2 = await fetch(pageUrl, {
+        headers: { 'Referer': 'https://natistream.fr/', 'Origin': 'https://natistream.fr', 'Accept': 'text/event-stream' }
+      });
+      const text2 = await r2.text();
+      const blocks2 = text2.split('\n\n');
+      for (const block of blocks2) {
+        const lines = block.split('\n');
+        let ev = '', dt = '';
+        for (const line of lines) {
+          if (line.startsWith('event:')) ev = line.slice(6).trim();
+          else if (line.startsWith('data:')) dt += line.slice(5).trim();
+        }
+        if (ev === 'sources' && dt) allSources.push(...JSON.parse(dt));
+        else if (ev === 'done' && dt) { const d = JSON.parse(dt); hasMore = d.hasMore; next = d.next; }
+      }
+    }
+
+    // Filter and sort
+    const container = document.getElementById('sourcesList');
+    const filtered = allSources.filter(s => !BAD_HOSTS.some(h => (s.url||'').toLowerCase().includes(h)));
+    const bad = allSources.filter(s => BAD_HOSTS.some(h => (s.url||'').toLowerCase().includes(h)));
+
+    log('debugSources', `Total: ${allSources.length} | OK: ${filtered.length} | Filtrees: ${bad.length}`, filtered.length > 0 ? 'ok' : 'err');
+
+    // Sort by quality
+    const qOrder = {'1080p':0,'720p':1,'480p':2};
+    filtered.sort((a,b) => {
+      const aq = Object.entries(qOrder).find(([k])=>(a.quality||'').includes(k));
+      const bq = Object.entries(qOrder).find(([k])=>(b.quality||'').includes(k));
+      return (aq?aq[1]:3) - (bq?bq[1]:3);
+    });
+
+    currentSources = filtered;
+
+    // Display OK sources
+    filtered.forEach((s, i) => {
+      const div = document.createElement('div');
+      div.className = 'source-item';
+      div.innerHTML = `<div><div class="source-host">${s.host||s.title||'Serveur '+(i+1)}</div><div class="source-info">${s.quality||'?'} · ${s.language||'?'}</div></div><span class="source-badge badge-ok">OK</span>`;
+      div.onclick = () => playSource(s, media.title);
+      container.appendChild(div);
+    });
+
+    // Display filtered sources (greyed out)
+    bad.forEach((s, i) => {
+      const div = document.createElement('div');
+      div.className = 'source-item filtered';
+      div.innerHTML = `<div><div class="source-host">${s.host||s.title||'?'}</div><div class="source-info">${s.quality||'?'} · ${s.language||'?'} · ${(s.url||'').includes('uqload')?'uqload':'mixdrop'}</div></div><span class="source-badge badge-bad">PREMIUM</span>`;
+      container.appendChild(div);
+    });
+
+    if (filtered.length > 0) {
+      document.getElementById('btnPlay').disabled = false;
+      document.getElementById('btnPlay').textContent = `▶ Lire (${filtered[0].quality||'?'} - ${filtered[0].host||'Serveur 1'})`;
+    } else {
+      document.getElementById('btnPlay').textContent = 'Aucune source disponible';
+      log('debugSources', 'AUCUNE SOURCE UTILISABLE', 'err');
+    }
+
+  } catch(e) {
+    log('debugSources', `ERREUR sources: ${e.message}`, 'err');
+    document.getElementById('btnPlay').textContent = 'Erreur de chargement';
+  }
+
+  // Load similar
+  try {
+    const tmdbId = media.tmdbId || media.id;
+    const type = media.type || 'movie';
+    const similar = await fetchJSON(`${BASE}/api/tmdb/similar/${type}/${tmdbId}`);
+    const items = similar.results || (Array.isArray(similar) ? similar : []);
+    const grid = document.getElementById('similarGrid');
+    items.slice(0, 9).forEach(m => {
+      m.type = type;
+      const img = document.createElement('img');
+      img.src = m.poster ? `${IMG}/w500${m.poster}` : '';
+      img.onclick = () => { closeDetail(); setTimeout(() => openDetail(m), 100); };
+      grid.appendChild(img);
+    });
+    log('debugSources', `Similaires: ${items.length}`, 'ok');
+  } catch(e) {
+    log('debugSources', `Similaires erreur: ${e.message}`, 'warn');
+  }
+}
+
+function closeDetail() {
+  document.getElementById('detail').classList.remove('active');
+}
+
+function playFirst() {
+  if (currentSources.length > 0) {
+    playSource(currentSources[0], currentMedia?.title || '?');
+  }
+}
+
+function playSource(source, title) {
+  const overlay = document.getElementById('player');
+  overlay.classList.add('active');
+  document.getElementById('playerTitle').textContent = title;
+  document.getElementById('playerError').textContent = '';
+  document.getElementById('debugPlayer').innerHTML = '';
+
+  const video = document.getElementById('videoEl');
+  const url = source.url;
+
+  log('debugPlayer', `Lecture: ${url.substring(0, 80)}...`);
+  log('debugPlayer', `Type: ${source.type} | Host: ${source.host} | Quality: ${source.quality}`);
+
+  if (url.includes('.m3u8')) {
+    // HLS - need HLS.js for browser
+    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = url;
+      video.play().catch(e => {
+        log('debugPlayer', `Erreur lecture: ${e.message}`, 'err');
+        document.getElementById('playerError').textContent = `Erreur: ${e.message}`;
+      });
+    } else if (typeof Hls !== 'undefined') {
+      const hls = new Hls();
+      hls.loadSource(url);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.ERROR, (e, d) => {
+        log('debugPlayer', `HLS erreur: ${d.type} - ${d.details}`, 'err');
+        document.getElementById('playerError').textContent = `HLS: ${d.details}`;
+      });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        log('debugPlayer', 'HLS manifest OK, lecture...', 'ok');
+        video.play();
+      });
+    } else {
+      log('debugPlayer', 'HLS.js non charge, chargement...', 'warn');
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/hls.js@latest';
+      s.onload = () => {
+        log('debugPlayer', 'HLS.js charge', 'ok');
+        const hls = new Hls();
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.ERROR, (e, d) => {
+          log('debugPlayer', `HLS erreur: ${d.type} - ${d.details}`, 'err');
+          document.getElementById('playerError').textContent = `HLS: ${d.details}`;
+        });
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          log('debugPlayer', 'HLS manifest OK, lecture...', 'ok');
+          video.play();
+        });
+      };
+      document.head.appendChild(s);
+    }
+  } else {
+    video.src = url;
+    video.play().catch(e => {
+      log('debugPlayer', `Erreur lecture: ${e.message}`, 'err');
+      document.getElementById('playerError').textContent = `Erreur: ${e.message}`;
+    });
+  }
+
+  log('debugPlayer', 'Note: CORS peut bloquer les flux en navigateur mais pas dans l\'app iOS native', 'warn');
+}
+
+function closePlayer() {
+  const video = document.getElementById('videoEl');
+  video.pause();
+  video.src = '';
+  document.getElementById('player').classList.remove('active');
+}
+
+// Search
+let searchTimeout;
+document.getElementById('searchInput').addEventListener('input', (e) => {
+  clearTimeout(searchTimeout);
+  const q = e.target.value.trim();
+  if (q.length < 2) {
+    document.getElementById('searchResults').style.display = 'none';
+    document.getElementById('catalog').style.display = 'block';
+    return;
+  }
+  searchTimeout = setTimeout(async () => {
+    try {
+      log('debugHome', `Recherche: "${q}"...`);
+      const data = await fetchJSON(`${BASE}/api/tmdb/search?q=${encodeURIComponent(q)}`);
+      const items = data.results || (Array.isArray(data) ? data : []);
+      const row = document.getElementById('searchRow');
+      row.innerHTML = '';
+      items.forEach(m => makeCard(m, row));
+      document.getElementById('searchResults').style.display = 'block';
+      document.getElementById('catalog').style.display = 'none';
+      log('debugHome', `Recherche "${q}": ${items.length} resultats`, items.length > 0 ? 'ok' : 'warn');
+    } catch(e) {
+      log('debugHome', `Erreur recherche: ${e.message}`, 'err');
+    }
+  }, 500);
+});
+
+loadCatalog();
+</script>
+</body>
+</html>
