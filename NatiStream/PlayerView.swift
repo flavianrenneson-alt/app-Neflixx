@@ -26,6 +26,7 @@ struct PlayerView: View {
     @State private var autoFallbackTask: Task<Void, Never>?
     @State private var autoFallbackCountdown: Int = 0
     @State private var isTornDown = false
+    @AppStorage("auto_next_delay") private var autoNextDelay = 30
     @State private var retriedOnce = false
 
     var body: some View {
@@ -245,7 +246,7 @@ struct PlayerView: View {
             )
 
             let remaining = durationSec - currentSec
-            if self.hasNextEpisode && remaining <= 30 && remaining > 0 {
+            if self.hasNextEpisode && remaining <= Double(self.autoNextDelay) && remaining > 0 {
                 self.secondsRemaining = Int(remaining)
                 if !self.showNextEpisode {
                     withAnimation(.easeInOut(duration: 0.3)) { self.showNextEpisode = true }

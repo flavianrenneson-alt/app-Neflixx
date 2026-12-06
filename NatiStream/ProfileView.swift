@@ -18,6 +18,7 @@ struct ProfileView: View {
     @AppStorage("max_quality") private var maxQuality = "1080p"
     @AppStorage("subtitle_language") private var subtitleLanguage = "Francais"
     @AppStorage("auto_next_episode") private var autoNextEpisode = true
+    @AppStorage("auto_next_delay") private var autoNextDelay = 30
     @AppStorage("data_saver") private var dataSaver = false
     @State private var showClearAlert = false
     @State private var showClearWatchlistAlert = false
@@ -202,6 +203,38 @@ struct ProfileView: View {
 
             toggleRow(icon: "play.circle", title: "Lecture auto", isOn: $autoplayEnabled)
             toggleRow(icon: "forward.fill", title: "Episode suivant auto", isOn: $autoNextEpisode)
+
+            if autoNextEpisode {
+                HStack(spacing: 14) {
+                    Image(systemName: "timer")
+                        .font(.system(size: 17))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .frame(width: 28)
+                    Text("Delai avant la fin")
+                        .font(.system(size: 16))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Menu {
+                        Button { autoNextDelay = 15 } label: { Label("15 sec", systemImage: autoNextDelay == 15 ? "checkmark" : "") }
+                        Button { autoNextDelay = 30 } label: { Label("30 sec", systemImage: autoNextDelay == 30 ? "checkmark" : "") }
+                        Button { autoNextDelay = 45 } label: { Label("45 sec", systemImage: autoNextDelay == 45 ? "checkmark" : "") }
+                        Button { autoNextDelay = 60 } label: { Label("1 min", systemImage: autoNextDelay == 60 ? "checkmark" : "") }
+                        Button { autoNextDelay = 90 } label: { Label("1 min 30", systemImage: autoNextDelay == 90 ? "checkmark" : "") }
+                        Button { autoNextDelay = 120 } label: { Label("2 min", systemImage: autoNextDelay == 120 ? "checkmark" : "") }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(delayLabel(autoNextDelay))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 10))
+                                .foregroundColor(Color(white: 0.4))
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
 
             HStack(spacing: 14) {
                 Image(systemName: "captions.bubble")
@@ -449,7 +482,7 @@ struct ProfileView: View {
                     featureRow("Telechargement", "Visionnage hors-ligne MP4 & HLS")
                     featureRow("Ma Liste", "Sauvegarde de favoris")
                     featureRow("Reprendre", "Suivi de progression par episode")
-                    featureRow("Episode suivant", "Avance auto 30s avant la fin")
+                    featureRow("Episode suivant", "Avance auto, delai reglable")
                     featureRow("AirPlay & PiP", "Diffusion et Picture-in-Picture")
                     featureRow("Vitesse de lecture", "0.5x a 2x reglable")
                     featureRow("Recherche avancee", "Filtres par type et genre")
@@ -538,6 +571,13 @@ struct ProfileView: View {
         importMessage = "\(addedWatching) historique(s) et \(addedList) titre(s) importes"
         showImportAlert = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    private func delayLabel(_ seconds: Int) -> String {
+        if seconds < 60 { return "\(seconds) sec" }
+        if seconds == 60 { return "1 min" }
+        if seconds == 90 { return "1 min 30" }
+        return "\(seconds / 60) min"
     }
 
     private func featureRow(_ title: String, _ desc: String) -> some View {

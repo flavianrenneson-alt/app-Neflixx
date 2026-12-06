@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import UIKit
 
 class DownloadManager: NSObject, ObservableObject {
     @Published var activeDownloads: [ActiveDownload] = []
@@ -7,10 +8,27 @@ class DownloadManager: NSObject, ObservableObject {
     @Published var lastCompletedId: String?
     @Published var lastError: String?
 
-    private var downloadSession: URLSession!
-    private var downloadTasks: [Int: String] = [:]
-    private var hlsTasks: [String: Task<Void, Never>] = [:]
+    var bgCompletionHandler: (() -> Void)?
+
+    private static let bgId = "com.natistream.bgdl"
+    private var bgSession: URLSession!
+    private var hlsState: [String: HLSState] = [:]
     private var speedTrackers: [String: SpeedTracker] = [:]
+
+    struct HLSState: Codable {
+        let downloadId: String
+        let title: String
+        let typeName: String
+        let segmentURLs: [String]
+        var completedCount: Int
+        var totalDownloaded: Int64
+        let segDir: String
+    }
+
+    struct DirectInfo: Codable {
+        let title: String
+        let typeName: String
+    }
 
     private var downloadsDir: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -21,29 +39,77 @@ class DownloadManager: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        let config = URLSessionConfiguration.default
+        let config = URLSessionConfiguration.background(withIdentifier: Self.bgId)
+        config.isDiscretionary = false
+        config.sessionSendsLaunchEvents = true
         config.httpAdditionalHeaders = [
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15"
         ]
-        config.timeoutIntervalForRequest = 60
-        config.timeoutIntervalForResource = 7200
-        downloadSession = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+        bgSession = URLSession(configuration: config, delegate: self, delegateQueue: .main)
         loadCompleted()
-        cleanOldFolders()
+        loadHLSState()
+        restoreActiveDownloads()
     }
+
+    // MARK: - Restore on app launch
+
+    private func restoreActiveDownloads() {
+        bgSession.getAllTasks { [weak self] tasks in
+            guard let self = self else { return }
+
+            var activeIds = Set<String>()
+            for task in tasks where task.state == .running || task.state == .suspended {
+                guard let desc = task.taskDescription else { continue }
+                if desc.hasPrefix("direct:") {
+                    activeIds.insert(String(desc.dropFirst("direct:".count)))
+                } else if desc.hasPrefix("seg:") {
+                    let parts = desc.components(separatedBy: ":")
+                    if parts.count >= 2 { activeIds.insert(parts[1]) }
+                }
+            }
+
+            for id in activeIds {
+                guard !self.activeDownloads.contains(where: { $0.id == id }) else { continue }
+                if let state = self.hlsState[id] {
+                    let type = ContentType(rawValue: state.typeName) ?? .film
+                    let progress = Double(state.completedCount) / Double(max(1, state.segmentURLs.count))
+                    let dl = ActiveDownload(id: id, title: state.title, type: type,
+                                            url: URL(string: "about:blank")!,
+                                            progress: progress, speed: 0, totalBytes: 0,
+                                            downloadedBytes: state.totalDownloaded)
+                    self.activeDownloads.append(dl)
+                } else if let info = self.loadDirectInfo(id: id) {
+                    let type = ContentType(rawValue: info.typeName) ?? .film
+                    let dl = ActiveDownload(id: id, title: info.title, type: type,
+                                            url: URL(string: "about:blank")!,
+                                            progress: 0, speed: 0, totalBytes: 0, downloadedBytes: 0)
+                    self.activeDownloads.append(dl)
+                }
+            }
+
+            for (id, state) in self.hlsState {
+                if state.completedCount >= state.segmentURLs.count {
+                    self.concatenateAndConvert(downloadId: id)
+                }
+            }
+        }
+    }
+
+    // MARK: - Start download
 
     func startDownload(url: URL, title: String, type: ContentType) {
         guard !activeDownloads.contains(where: { $0.url == url }) else { return }
 
         let id = UUID().uuidString
-        let dl = ActiveDownload(id: id, title: title, type: type, url: url, progress: 0, speed: 0, totalBytes: 0, downloadedBytes: 0)
+        let dl = ActiveDownload(id: id, title: title, type: type, url: url,
+                                progress: 0, speed: 0, totalBytes: 0, downloadedBytes: 0)
         activeDownloads.append(dl)
         speedTrackers[id] = SpeedTracker()
 
         if isHLS(url) {
-            startHLSDownload(id: id, url: url)
+            startHLSDownload(id: id, url: url, title: title, type: type)
         } else {
-            startDirectDownload(id: id, url: url)
+            startDirectDownload(id: id, url: url, title: title, type: type)
         }
     }
 
@@ -55,93 +121,83 @@ class DownloadManager: NSObject, ObservableObject {
 
     // MARK: - Direct MP4 download
 
-    private func startDirectDownload(id: String, url: URL) {
-        var request = URLRequest(url: url)
+    private func startDirectDownload(id: String, url: URL, title: String, type: ContentType) {
+        var req = URLRequest(url: url)
         let headers = PlayerView.headersForURL(url)
-        for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
-        let task = downloadSession.downloadTask(with: request)
-        task.taskDescription = id
-        downloadTasks[task.taskIdentifier] = id
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        let task = bgSession.downloadTask(with: req)
+        task.taskDescription = "direct:\(id)"
+        saveDirectInfo(id: id, title: title, typeName: type.rawValue)
         task.resume()
     }
 
     // MARK: - HLS segment download
 
-    private func startHLSDownload(id: String, url: URL) {
-        let headers = PlayerView.headersForURL(url)
-
-        let task = Task {
+    private func startHLSDownload(id: String, url: URL, title: String, type: ContentType) {
+        Task {
             do {
-                let m3u8 = try await self.fetchString(url, headers: headers)
+                let headers = PlayerView.headersForURL(url)
+                let m3u8 = try await fetchString(url, headers: headers)
                 let base = url.deletingLastPathComponent()
 
                 var segments: [URL]
-
                 if m3u8.contains("#EXT-X-STREAM-INF") {
-                    guard let variant = self.bestVariantURL(m3u8, base: base, origin: url) else {
-                        throw DLError.noVariant
+                    guard let variant = bestVariantURL(m3u8, base: base, origin: url) else {
+                        await MainActor.run { handleError(id: id) }
+                        return
                     }
-                    let variantHeaders = PlayerView.headersForURL(variant)
-                    let varM3u8 = try await self.fetchString(variant, headers: variantHeaders)
-                    segments = self.segmentURLs(varM3u8, base: variant.deletingLastPathComponent())
+                    let varHeaders = PlayerView.headersForURL(variant)
+                    let varM3u8 = try await fetchString(variant, headers: varHeaders)
+                    segments = segmentURLs(varM3u8, base: variant.deletingLastPathComponent())
                 } else {
-                    segments = self.segmentURLs(m3u8, base: base)
+                    segments = segmentURLs(m3u8, base: base)
                 }
 
-                guard !segments.isEmpty else { throw DLError.noSegments }
-
-                let tsName = "\(id).ts"
-                let tsPath = self.downloadsDir.appendingPathComponent(tsName)
-                FileManager.default.createFile(atPath: tsPath.path, contents: nil)
-                let handle = try FileHandle(forWritingTo: tsPath)
-                var totalBytes: Int64 = 0
-
-                for (i, seg) in segments.enumerated() {
-                    try Task.checkCancellation()
-
-                    let segHeaders = PlayerView.headersForURL(seg)
-                    let data = try await self.fetchData(seg, headers: segHeaders)
-                    handle.seekToEndOfFile()
-                    handle.write(data)
-                    totalBytes += Int64(data.count)
-
-                    let progress = Double(i + 1) / Double(segments.count)
-                    await MainActor.run {
-                        if let idx = self.activeDownloads.firstIndex(where: { $0.id == id }) {
-                            self.activeDownloads[idx].progress = progress
-                            self.activeDownloads[idx].downloadedBytes = totalBytes
-                        }
-                    }
-                }
-                handle.closeFile()
-
-                let mp4Name = "\(id).mp4"
-                let mp4Path = self.downloadsDir.appendingPathComponent(mp4Name)
-                let converted = await self.tsToMP4(src: tsPath, dst: mp4Path)
-
-                let finalName: String
-                if converted {
-                    try? FileManager.default.removeItem(at: tsPath)
-                    finalName = mp4Name
-                } else {
-                    finalName = tsName
+                guard !segments.isEmpty else {
+                    await MainActor.run { handleError(id: id) }
+                    return
                 }
 
-                await MainActor.run { self.finishDownload(id: id, localPath: finalName) }
+                let segDir = "segs_\(id)"
+                let segDirURL = self.downloadsDir.appendingPathComponent(segDir)
+                try FileManager.default.createDirectory(at: segDirURL, withIntermediateDirectories: true)
 
-            } catch is CancellationError {
-                let ts = self.downloadsDir.appendingPathComponent("\(id).ts")
-                let mp4 = self.downloadsDir.appendingPathComponent("\(id).mp4")
-                try? FileManager.default.removeItem(at: ts)
-                try? FileManager.default.removeItem(at: mp4)
+                let state = HLSState(
+                    downloadId: id, title: title, typeName: type.rawValue,
+                    segmentURLs: segments.map { $0.absoluteString },
+                    completedCount: 0, totalDownloaded: 0, segDir: segDir
+                )
+
+                await MainActor.run {
+                    self.hlsState[id] = state
+                    self.saveHLSState()
+                    self.startNextSegment(downloadId: id)
+                }
             } catch {
                 await MainActor.run { self.handleError(id: id) }
             }
+        }
+    }
 
-            await MainActor.run { self.hlsTasks.removeValue(forKey: id) }
+    private func startNextSegment(downloadId: String) {
+        guard let state = hlsState[downloadId] else { return }
+        let idx = state.completedCount
+        guard idx < state.segmentURLs.count else {
+            concatenateAndConvert(downloadId: downloadId)
+            return
         }
 
-        hlsTasks[id] = task
+        guard let url = URL(string: state.segmentURLs[idx]) else {
+            handleError(id: downloadId)
+            return
+        }
+
+        var req = URLRequest(url: url)
+        let headers = PlayerView.headersForURL(url)
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        let task = bgSession.downloadTask(with: req)
+        task.taskDescription = "seg:\(downloadId):\(idx)"
+        task.resume()
     }
 
     // MARK: - M3U8 parsing
@@ -182,7 +238,7 @@ class DownloadManager: NSObject, ObservableObject {
         return urls
     }
 
-    // MARK: - Network helpers
+    // MARK: - Network helper (m3u8 parsing only)
 
     private func fetchString(_ url: URL, headers: [String: String]) async throws -> String {
         var req = URLRequest(url: url)
@@ -193,23 +249,64 @@ class DownloadManager: NSObject, ObservableObject {
         return str
     }
 
-    private func fetchData(_ url: URL, headers: [String: String]) async throws -> Data {
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 120
-        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-        let (data, _) = try await URLSession.shared.data(for: req)
-        return data
-    }
+    // MARK: - Concatenate + convert
 
-    // MARK: - TS → MP4 conversion
+    private func concatenateAndConvert(downloadId: String) {
+        guard let state = hlsState[downloadId] else { return }
+
+        var bgTaskId: UIBackgroundTaskIdentifier = .invalid
+        bgTaskId = UIApplication.shared.beginBackgroundTask {
+            UIApplication.shared.endBackgroundTask(bgTaskId)
+        }
+
+        Task {
+            let segDirURL = self.downloadsDir.appendingPathComponent(state.segDir)
+            let tsPath = self.downloadsDir.appendingPathComponent("\(downloadId).ts")
+            let mp4Path = self.downloadsDir.appendingPathComponent("\(downloadId).mp4")
+
+            FileManager.default.createFile(atPath: tsPath.path, contents: nil)
+            guard let handle = try? FileHandle(forWritingTo: tsPath) else {
+                await MainActor.run {
+                    self.handleError(id: downloadId)
+                    UIApplication.shared.endBackgroundTask(bgTaskId)
+                }
+                return
+            }
+
+            for i in 0..<state.segmentURLs.count {
+                let segFile = segDirURL.appendingPathComponent(String(format: "%05d.ts", i))
+                if let data = try? Data(contentsOf: segFile) {
+                    handle.seekToEndOfFile()
+                    handle.write(data)
+                }
+            }
+            handle.closeFile()
+
+            try? FileManager.default.removeItem(at: segDirURL)
+
+            let converted = await self.tsToMP4(src: tsPath, dst: mp4Path)
+            let finalName: String
+            if converted {
+                try? FileManager.default.removeItem(at: tsPath)
+                finalName = "\(downloadId).mp4"
+            } else {
+                finalName = "\(downloadId).ts"
+            }
+
+            await MainActor.run {
+                self.hlsState.removeValue(forKey: downloadId)
+                self.saveHLSState()
+                self.finishDownload(id: downloadId, localPath: finalName)
+                UIApplication.shared.endBackgroundTask(bgTaskId)
+            }
+        }
+    }
 
     private func tsToMP4(src: URL, dst: URL) async -> Bool {
         let asset = AVURLAsset(url: src)
-
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             asset.loadValuesAsynchronously(forKeys: ["playable", "tracks"]) { c.resume() }
         }
-
         guard asset.statusOfValue(forKey: "playable", error: nil) == .loaded else { return false }
 
         let presets = AVAssetExportSession.exportPresets(compatibleWith: asset)
@@ -226,42 +323,70 @@ class DownloadManager: NSObject, ObservableObject {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             session.exportAsynchronously { c.resume() }
         }
-
         return session.status == .completed
     }
 
     // MARK: - Completion
 
     private func finishDownload(id: String, localPath: String) {
-        guard let idx = activeDownloads.firstIndex(where: { $0.id == id }) else { return }
-        let dl = activeDownloads[idx]
-
         let fullURL: URL
         if localPath.hasPrefix("/") { fullURL = URL(fileURLWithPath: localPath) }
         else { fullURL = downloadsDir.appendingPathComponent(localPath) }
-
         let size = (try? FileManager.default.attributesOfItem(atPath: fullURL.path)[.size] as? Int64) ?? 0
 
-        let media = DownloadedMedia(id: id, title: dl.title, type: dl.type, localPath: localPath, downloadDate: Date(), fileSize: size)
-        activeDownloads.remove(at: idx)
-        speedTrackers.removeValue(forKey: id)
-        completedMedia.insert(media, at: 0)
-        lastCompletedId = id
-        saveCompleted()
+        if let idx = activeDownloads.firstIndex(where: { $0.id == id }) {
+            let dl = activeDownloads[idx]
+            let media = DownloadedMedia(id: id, title: dl.title, type: dl.type,
+                                        localPath: localPath, downloadDate: Date(), fileSize: size)
+            activeDownloads.remove(at: idx)
+            speedTrackers.removeValue(forKey: id)
+            completedMedia.insert(media, at: 0)
+            lastCompletedId = id
+            saveCompleted()
+        } else if let state = hlsState[id] {
+            let type = ContentType(rawValue: state.typeName) ?? .film
+            let media = DownloadedMedia(id: id, title: state.title, type: type,
+                                        localPath: localPath, downloadDate: Date(), fileSize: size)
+            completedMedia.insert(media, at: 0)
+            lastCompletedId = id
+            saveCompleted()
+        } else if let info = loadDirectInfo(id: id) {
+            let type = ContentType(rawValue: info.typeName) ?? .film
+            let media = DownloadedMedia(id: id, title: info.title, type: type,
+                                        localPath: localPath, downloadDate: Date(), fileSize: size)
+            completedMedia.insert(media, at: 0)
+            lastCompletedId = id
+            saveCompleted()
+        }
+
+        clearDirectInfo(id: id)
     }
 
     // MARK: - Cancel / Delete
 
     func cancelDownload(id: String) {
-        hlsTasks[id]?.cancel()
-        hlsTasks.removeValue(forKey: id)
-
-        downloadSession.getAllTasks { tasks in
-            for t in tasks where t.taskDescription == id { t.cancel() }
+        bgSession.getAllTasks { tasks in
+            for t in tasks {
+                guard let desc = t.taskDescription else { continue }
+                if desc == "direct:\(id)" || desc.hasPrefix("seg:\(id):") {
+                    t.cancel()
+                }
+            }
         }
+
+        if let state = hlsState[id] {
+            let segDir = downloadsDir.appendingPathComponent(state.segDir)
+            try? FileManager.default.removeItem(at: segDir)
+            hlsState.removeValue(forKey: id)
+            saveHLSState()
+        }
+
+        try? FileManager.default.removeItem(at: downloadsDir.appendingPathComponent("\(id).ts"))
+        try? FileManager.default.removeItem(at: downloadsDir.appendingPathComponent("\(id).mp4"))
 
         activeDownloads.removeAll { $0.id == id }
         speedTrackers.removeValue(forKey: id)
+        clearDirectInfo(id: id)
     }
 
     func deleteMedia(_ media: DownloadedMedia) {
@@ -283,9 +408,17 @@ class DownloadManager: NSObject, ObservableObject {
     // MARK: - Error
 
     private func handleError(id: String) {
-        let title = activeDownloads.first(where: { $0.id == id })?.title ?? ""
+        let title = activeDownloads.first(where: { $0.id == id })?.title ?? hlsState[id]?.title ?? ""
         activeDownloads.removeAll { $0.id == id }
         speedTrackers.removeValue(forKey: id)
+
+        if let state = hlsState[id] {
+            let segDir = downloadsDir.appendingPathComponent(state.segDir)
+            try? FileManager.default.removeItem(at: segDir)
+            hlsState.removeValue(forKey: id)
+            saveHLSState()
+        }
+        clearDirectInfo(id: id)
         lastError = title.isEmpty ? "Echec du telechargement" : "Echec : \(title)"
     }
 
@@ -304,47 +437,124 @@ class DownloadManager: NSObject, ObservableObject {
         }
     }
 
-    private func cleanOldFolders() {
-        guard let items = try? FileManager.default.contentsOfDirectory(at: downloadsDir, includingPropertiesForKeys: [.isDirectoryKey]) else { return }
-        for item in items {
-            if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                try? FileManager.default.removeItem(at: item)
+    private func saveHLSState() {
+        if let data = try? JSONEncoder().encode(hlsState) {
+            UserDefaults.standard.set(data, forKey: "hlsDownloadState")
+        }
+    }
+
+    private func loadHLSState() {
+        if let data = UserDefaults.standard.data(forKey: "hlsDownloadState"),
+           let s = try? JSONDecoder().decode([String: HLSState].self, from: data) {
+            hlsState = s
+        }
+    }
+
+    private func saveDirectInfo(id: String, title: String, typeName: String) {
+        var all = loadAllDirectInfo()
+        all[id] = DirectInfo(title: title, typeName: typeName)
+        if let data = try? JSONEncoder().encode(all) {
+            UserDefaults.standard.set(data, forKey: "directDownloadInfo")
+        }
+    }
+
+    private func loadDirectInfo(id: String) -> DirectInfo? {
+        loadAllDirectInfo()[id]
+    }
+
+    private func loadAllDirectInfo() -> [String: DirectInfo] {
+        guard let data = UserDefaults.standard.data(forKey: "directDownloadInfo"),
+              let all = try? JSONDecoder().decode([String: DirectInfo].self, from: data) else { return [:] }
+        return all
+    }
+
+    private func clearDirectInfo(id: String) {
+        var all = loadAllDirectInfo()
+        all.removeValue(forKey: id)
+        if let data = try? JSONEncoder().encode(all) {
+            UserDefaults.standard.set(data, forKey: "directDownloadInfo")
+        }
+    }
+
+    private enum DLError: Error { case badData }
+}
+
+// MARK: - URLSessionDownloadDelegate
+extension DownloadManager: URLSessionDownloadDelegate {
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let desc = downloadTask.taskDescription else { return }
+
+        if desc.hasPrefix("direct:") {
+            let id = String(desc.dropFirst("direct:".count))
+            let name = "\(id).mp4"
+            let dest = downloadsDir.appendingPathComponent(name)
+            try? FileManager.default.moveItem(at: location, to: dest)
+            finishDownload(id: id, localPath: name)
+
+        } else if desc.hasPrefix("seg:") {
+            let parts = desc.components(separatedBy: ":")
+            guard parts.count == 3, let index = Int(parts[2]) else { return }
+            let downloadId = parts[1]
+            guard var state = hlsState[downloadId] else { return }
+
+            let segDir = downloadsDir.appendingPathComponent(state.segDir)
+            try? FileManager.default.createDirectory(at: segDir, withIntermediateDirectories: true)
+            let segFile = segDir.appendingPathComponent(String(format: "%05d.ts", index))
+            try? FileManager.default.moveItem(at: location, to: segFile)
+
+            let size = (try? FileManager.default.attributesOfItem(atPath: segFile.path)[.size] as? Int64) ?? 0
+            state.completedCount = index + 1
+            state.totalDownloaded += size
+            hlsState[downloadId] = state
+            saveHLSState()
+
+            let progress = Double(index + 1) / Double(max(1, state.segmentURLs.count))
+            if let idx = activeDownloads.firstIndex(where: { $0.id == downloadId }) {
+                activeDownloads[idx].progress = progress
+                activeDownloads[idx].downloadedBytes = state.totalDownloaded
+            }
+
+            if index + 1 >= state.segmentURLs.count {
+                concatenateAndConvert(downloadId: downloadId)
+            } else {
+                startNextSegment(downloadId: downloadId)
             }
         }
     }
 
-    private enum DLError: Error { case noVariant, noSegments, badData }
-}
-
-// MARK: - URLSessionDownloadDelegate (MP4 direct)
-extension DownloadManager: URLSessionDownloadDelegate {
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let id = downloadTask.taskDescription else { return }
-        downloadTasks.removeValue(forKey: downloadTask.taskIdentifier)
-
-        let name = "\(id).mp4"
-        let dest = downloadsDir.appendingPathComponent(name)
-        try? FileManager.default.moveItem(at: location, to: dest)
-        finishDownload(id: id, localPath: name)
-    }
-
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard let id = downloadTask.taskDescription else { return }
-        speedTrackers[id]?.addSample(bytes: bytesWritten)
-        let progress = totalBytesExpectedToWrite > 0 ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : 0
-        if let idx = activeDownloads.firstIndex(where: { $0.id == id }) {
-            activeDownloads[idx].progress = progress
-            activeDownloads[idx].speed = speedTrackers[id]?.currentSpeed ?? 0
-            activeDownloads[idx].totalBytes = totalBytesExpectedToWrite
-            activeDownloads[idx].downloadedBytes = totalBytesWritten
+        guard let desc = downloadTask.taskDescription else { return }
+
+        if desc.hasPrefix("direct:") {
+            let id = String(desc.dropFirst("direct:".count))
+            speedTrackers[id]?.addSample(bytes: bytesWritten)
+            let progress = totalBytesExpectedToWrite > 0 ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : 0
+            if let idx = activeDownloads.firstIndex(where: { $0.id == id }) {
+                activeDownloads[idx].progress = progress
+                activeDownloads[idx].speed = speedTrackers[id]?.currentSpeed ?? 0
+                activeDownloads[idx].totalBytes = totalBytesExpectedToWrite
+                activeDownloads[idx].downloadedBytes = totalBytesWritten
+            }
         }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let id = task.taskDescription else { return }
-        downloadTasks.removeValue(forKey: task.taskIdentifier)
-        if let e = error as NSError?, e.code != NSURLErrorCancelled {
+        guard let desc = task.taskDescription, let error = error as NSError? else { return }
+        guard error.code != NSURLErrorCancelled else { return }
+
+        if desc.hasPrefix("direct:") {
+            let id = String(desc.dropFirst("direct:".count))
             handleError(id: id)
+        } else if desc.hasPrefix("seg:") {
+            let parts = desc.components(separatedBy: ":")
+            if parts.count >= 2 { handleError(id: parts[1]) }
+        }
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        DispatchQueue.main.async { [weak self] in
+            self?.bgCompletionHandler?()
+            self?.bgCompletionHandler = nil
         }
     }
 }
