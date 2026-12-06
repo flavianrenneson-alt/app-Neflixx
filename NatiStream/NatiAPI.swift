@@ -100,6 +100,15 @@ final class NatiAPI {
             attempts += 1
         } while nextPage != nil && attempts < 5
 
+        if allSources.count < 3 {
+            let retryBatch = try await fetchSourcePage(tmdbId: tmdbId, type: type, season: season, episode: episode, next: nil, retry: true)
+            for src in retryBatch.sources {
+                if !allSources.contains(where: { $0.url == src.url }) {
+                    allSources.append(src)
+                }
+            }
+        }
+
         let sorted = allSources.sorted { a, b in
             let qualityOrder = ["2160p": 0, "4K": 0, "1080p": 1, "720p": 2, "480p": 3]
             let aQ = qualityOrder.first(where: { a.quality.uppercased().contains($0.key.uppercased()) })?.value ?? 4
@@ -119,13 +128,16 @@ final class NatiAPI {
         let next: Int?
     }
 
-    private func fetchSourcePage(tmdbId: Int, type: String, season: Int?, episode: Int?, next: Int?) async throws -> SourcePageResult {
+    private func fetchSourcePage(tmdbId: Int, type: String, season: Int?, episode: Int?, next: Int?, retry: Bool = false) async throws -> SourcePageResult {
         var urlStr = "\(base)/api/sources/stream?tmdbId=\(tmdbId)&type=\(type)"
         if type == "tv", let s = season, let e = episode {
             urlStr += "&season=\(s)&episode=\(e)"
         }
         if let next = next {
             urlStr += "&next=\(next)"
+        }
+        if retry {
+            urlStr += "&retry=1"
         }
         let url = URL(string: urlStr)!
 
