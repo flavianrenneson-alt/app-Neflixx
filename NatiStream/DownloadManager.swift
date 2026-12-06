@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import UIKit
+import UserNotifications
 
 class DownloadManager: NSObject, ObservableObject {
     @Published var activeDownloads: [ActiveDownload] = []
@@ -14,6 +15,7 @@ class DownloadManager: NSObject, ObservableObject {
     private var bgSession: URLSession!
     private var hlsState: [String: HLSState] = [:]
     private var speedTrackers: [String: SpeedTracker] = [:]
+    private var lastNotifiedPct: [String: Int] = [:]
 
     struct HLSState: Codable {
         let downloadId: String
@@ -49,6 +51,8 @@ class DownloadManager: NSObject, ObservableObject {
         loadCompleted()
         loadHLSState()
         restoreActiveDownloads()
+        UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
     // MARK: - Restore on app launch
@@ -105,6 +109,8 @@ class DownloadManager: NSObject, ObservableObject {
                                 progress: 0, speed: 0, totalBytes: 0, downloadedBytes: 0)
         activeDownloads.append(dl)
         speedTrackers[id] = SpeedTracker()
+
+        postNotification(id: id, title: "Telechargement en cours", body: title, sound: false)
 
         if isHLS(url) {
             startHLSDownload(id: id, url: url, title: title, type: type)
@@ -334,6 +340,9 @@ class DownloadManager: NSObject, ObservableObject {
         else { fullURL = downloadsDir.appendingPathComponent(localPath) }
         let size = (try? FileManager.default.attributesOfItem(atPath: fullURL.path)[.size] as? Int64) ?? 0
 
+        removeNotification(id: id)
+        lastNotifiedPct.removeValue(forKey: id)
+
         if let idx = activeDownloads.firstIndex(where: { $0.id == id }) {
             let dl = activeDownloads[idx]
             let media = DownloadedMedia(id: id, title: dl.title, type: dl.type,
@@ -359,6 +368,10 @@ class DownloadManager: NSObject, ObservableObject {
             saveCompleted()
         }
 
+        let doneTitle = completedMedia.first(where: { $0.id == id })?.title ?? ""
+        if !doneTitle.isEmpty {
+            postNotification(id: "done-\(id)", title: "Telechargement termine !", body: "\(doneTitle) est pret", sound: true)
+        }
         clearDirectInfo(id: id)
     }
 
@@ -409,6 +422,11 @@ class DownloadManager: NSObject, ObservableObject {
 
     private func handleError(id: String) {
         let title = activeDownloads.first(where: { $0.id == id })?.title ?? hlsState[id]?.title ?? ""
+        removeNotification(id: id)
+        lastNotifiedPct.removeValue(forKey: id)
+        if !title.isEmpty {
+            postNotification(id: "err-\(id)", title: "Echec du telechargement", body: title, sound: true)
+        }
         activeDownloads.removeAll { $0.id == id }
         speedTrackers.removeValue(forKey: id)
 
@@ -513,6 +531,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
                 activeDownloads[idx].progress = progress
                 activeDownloads[idx].downloadedBytes = state.totalDownloaded
             }
+            notifyProgress(id: downloadId, title: state.title, progress: progress)
 
             if index + 1 >= state.segmentURLs.count {
                 concatenateAndConvert(downloadId: downloadId)
@@ -534,6 +553,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
                 activeDownloads[idx].speed = speedTrackers[id]?.currentSpeed ?? 0
                 activeDownloads[idx].totalBytes = totalBytesExpectedToWrite
                 activeDownloads[idx].downloadedBytes = totalBytesWritten
+                let title = activeDownloads[idx].title
+                notifyProgress(id: id, title: title, progress: progress)
             }
         }
     }
@@ -556,6 +577,35 @@ extension DownloadManager: URLSessionDownloadDelegate {
             self?.bgCompletionHandler?()
             self?.bgCompletionHandler = nil
         }
+    }
+}
+
+// MARK: - Notifications
+extension DownloadManager: UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    private func postNotification(id: String, title: String, body: String, sound: Bool) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        if sound { content.sound = .default }
+        let request = UNNotificationRequest(identifier: "dl-\(id)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    private func removeNotification(id: String) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["dl-\(id)"])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["dl-\(id)"])
+    }
+
+    func notifyProgress(id: String, title: String, progress: Double) {
+        let pct = Int(progress * 100)
+        let last = lastNotifiedPct[id] ?? -1
+        guard pct / 10 > last / 10 else { return }
+        lastNotifiedPct[id] = pct
+        postNotification(id: id, title: "Telechargement — \(pct)%", body: title, sound: false)
     }
 }
 
