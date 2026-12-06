@@ -112,7 +112,7 @@ class DownloadManager: NSObject, ObservableObject {
         speedTrackers[id] = SpeedTracker()
 
         postNotification(id: id, title: "Telechargement en cours", body: title, sound: false)
-        startLiveActivity(id: id, title: title)
+        if #available(iOS 16.1, *) { startLiveActivity(id: id, title: title) }
 
         if isHLS(url) {
             startHLSDownload(id: id, url: url, title: title, type: type)
@@ -292,7 +292,7 @@ class DownloadManager: NSObject, ObservableObject {
 
             try? FileManager.default.removeItem(at: segDirURL)
 
-            await MainActor.run { self.updateLiveActivity(id: downloadId, progress: 1.0, status: "converting") }
+            if #available(iOS 16.1, *) { await MainActor.run { self.updateLiveActivity(id: downloadId, progress: 1.0, status: "converting") } }
             let converted = await self.tsToMP4(src: tsPath, dst: mp4Path)
             let finalName: String
             if converted {
@@ -375,7 +375,7 @@ class DownloadManager: NSObject, ObservableObject {
         if !doneTitle.isEmpty {
             postNotification(id: "done-\(id)", title: "Telechargement termine !", body: "\(doneTitle) est pret", sound: true)
         }
-        endLiveActivity(id: id, status: "done")
+        if #available(iOS 16.1, *) { endLiveActivity(id: id, status: "done") }
         clearDirectInfo(id: id)
     }
 
@@ -428,7 +428,7 @@ class DownloadManager: NSObject, ObservableObject {
         let title = activeDownloads.first(where: { $0.id == id })?.title ?? hlsState[id]?.title ?? ""
         removeNotification(id: id)
         lastNotifiedPct.removeValue(forKey: id)
-        endLiveActivity(id: id, status: "error")
+        if #available(iOS 16.1, *) { endLiveActivity(id: id, status: "error") }
         if !title.isEmpty {
             postNotification(id: "err-\(id)", title: "Echec du telechargement", body: title, sound: true)
         }
@@ -612,11 +612,12 @@ extension DownloadManager: UNUserNotificationCenterDelegate {
             lastNotifiedPct[id] = pct
             postNotification(id: id, title: "Telechargement — \(pct)%", body: title, sound: false)
         }
-        updateLiveActivity(id: id, progress: progress, status: "downloading")
+        if #available(iOS 16.1, *) { updateLiveActivity(id: id, progress: progress, status: "downloading") }
     }
 
     // MARK: Live Activity
 
+    @available(iOS 16.1, *)
     func startLiveActivity(id: String, title: String) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let attrs = DownloadActivityAttributes(title: title, downloadId: id)
@@ -625,6 +626,7 @@ extension DownloadManager: UNUserNotificationCenterDelegate {
         _ = try? Activity.request(attributes: attrs, content: content)
     }
 
+    @available(iOS 16.1, *)
     func updateLiveActivity(id: String, progress: Double, status: String) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let state = DownloadActivityAttributes.ContentState(progress: progress, status: status)
@@ -637,6 +639,7 @@ extension DownloadManager: UNUserNotificationCenterDelegate {
         }
     }
 
+    @available(iOS 16.1, *)
     func endLiveActivity(id: String, status: String) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let progress: Double = status == "done" ? 1.0 : 0
