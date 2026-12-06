@@ -147,7 +147,7 @@ struct PlayerView: View {
         let headers = Self.headersForURL(videoURL)
         let asset = AVURLAsset(url: videoURL, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
-        item.preferredMaximumResolution = CGSize(width: 1920, height: 1080)
+        item.preferredMaximumResolution = CGSize(width: 3840, height: 2160)
         item.preferredForwardBufferDuration = 30
 
         let avPlayer = AVPlayer(playerItem: item)
@@ -229,7 +229,7 @@ struct PlayerView: View {
         }
 
         loadingTimeoutTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
             guard !Task.isCancelled else { return }
             if isLoading && errorMessage == nil {
                 errorMessage = "La source ne repond pas"
@@ -309,6 +309,22 @@ struct PlayerView: View {
             referer = "https://voe.sx/"
         } else if host.contains("filemoon") {
             referer = "https://filemoon.sx/"
+        } else if host.contains("vidmoly") {
+            referer = "https://vidmoly.to/"
+        } else if host.contains("upstream") {
+            referer = "https://upstream.to/"
+        } else if host.contains("streamsb") || host.contains("sbplay") || host.contains("cloudemb") || host.contains("tubesb") {
+            referer = "https://streamsb.net/"
+        } else if host.contains("supervideo") {
+            referer = "https://supervideo.tv/"
+        } else if !host.isEmpty {
+            let parts = host.split(separator: ".")
+            if parts.count >= 2 {
+                let domain = parts.suffix(2).joined(separator: ".")
+                referer = "https://\(domain)/"
+            } else {
+                referer = "https://\(host)/"
+            }
         } else {
             referer = "https://natistream.fr/"
         }

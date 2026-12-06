@@ -13,10 +13,9 @@ final class ContinueWatchingManager: ObservableObject {
 
         if progress > 0.93 {
             if season != nil {
-                items.removeAll { $0.tmdbId == media.tmdbId }
-            } else {
-                items.removeAll { $0.tmdbId == media.tmdbId }
+                return
             }
+            items.removeAll { $0.tmdbId == media.tmdbId }
             save()
             return
         }

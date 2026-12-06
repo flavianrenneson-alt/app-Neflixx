@@ -97,7 +97,7 @@ struct ProfileView: View {
                     .clipShape(Capsule())
             }
 
-            Text("Sans pub · Illimite · 1080p · Multi-sources")
+            Text("Sans pub · Illimite · 4K · Multi-sources")
                 .font(.system(size: 12))
                 .foregroundColor(Color(white: 0.4))
         }
@@ -157,6 +157,7 @@ struct ProfileView: View {
                     Button { maxQuality = "480p" } label: { Label("480p", systemImage: maxQuality == "480p" ? "checkmark" : "") }
                     Button { maxQuality = "720p" } label: { Label("720p", systemImage: maxQuality == "720p" ? "checkmark" : "") }
                     Button { maxQuality = "1080p" } label: { Label("1080p", systemImage: maxQuality == "1080p" ? "checkmark" : "") }
+                    Button { maxQuality = "4K" } label: { Label("4K", systemImage: maxQuality == "4K" ? "checkmark" : "") }
                 } label: {
                     HStack(spacing: 4) {
                         Text(maxQuality)
@@ -370,13 +371,13 @@ struct ProfileView: View {
                         .foregroundColor(.white)
                 }
 
-                Text("Version 5.0")
+                Text("Version 5.1")
                     .font(.system(size: 15))
                     .foregroundColor(Color(white: 0.5))
 
                 VStack(spacing: 8) {
                     featureRow("Sans publicite", "Bypass VIP integre")
-                    featureRow("1080p Max", "Qualite optimale automatique")
+                    featureRow("4K / 2160p", "Qualite optimale jusqu'a 4K")
                     featureRow("Multi-sources", "Fallback auto entre sources")
                     featureRow("Telechargement", "Visionnage hors-ligne MP4 & HLS")
                     featureRow("Ma Liste", "Sauvegarde de favoris")
@@ -385,6 +386,7 @@ struct ProfileView: View {
                     featureRow("AirPlay & PiP", "Diffusion et Picture-in-Picture")
                     featureRow("Vitesse de lecture", "0.5x a 2x reglable")
                     featureRow("Recherche avancee", "Filtres par type et genre")
+                    featureRow("Partage", "Envoi de fichiers telecharges")
                 }
                 .padding(.horizontal, 30)
                 .padding(.top, 10)
@@ -466,7 +468,7 @@ struct ProfileView: View {
     }
 
     private var versionLabel: some View {
-        Text("NatiStream v5.0 — Sans pub — Multi-sources — Natif iOS")
+        Text("NatiStream v5.1 — Sans pub — 4K — Multi-sources — Natif iOS")
             .font(.system(size: 12))
             .foregroundColor(Color(white: 0.3))
             .padding(.top, 8)

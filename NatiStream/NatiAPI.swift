@@ -98,7 +98,7 @@ final class NatiAPI {
                 nextPage = nil
             }
             attempts += 1
-        } while nextPage != nil && attempts < 3
+        } while nextPage != nil && attempts < 5
 
         let sorted = allSources.sorted { a, b in
             let qualityOrder = ["2160p": 0, "4K": 0, "1080p": 1, "720p": 2, "480p": 3]

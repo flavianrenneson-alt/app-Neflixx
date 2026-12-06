@@ -94,7 +94,8 @@ struct MediaDetailView: View {
         }
         .fullScreenCover(isPresented: $showPlayer) {
             if let idx = selectedSourceIndex, idx < sources.count,
-               let url = URL(string: sources[idx].url) {
+               let rawURL = sources[idx].url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sources[idx].url,
+               let url = URL(string: sources[idx].url) ?? URL(string: rawURL) {
                 PlayerView(
                     videoURL: url,
                     title: playerTitle,
@@ -108,6 +109,26 @@ struct MediaDetailView: View {
                     onDismiss: { showPlayer = false }
                 )
                 .environmentObject(downloadManager)
+            } else {
+                VStack(spacing: 14) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 40))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                    Text("Source invalide")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.white)
+                    Button { showPlayer = false } label: {
+                        Text("Retour")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 30)
+                            .padding(.vertical, 10)
+                            .background(Color.white)
+                            .clipShape(Capsule())
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
             }
         }
         .sheet(item: $similarMedia) { item in
@@ -500,12 +521,18 @@ struct MediaDetailView: View {
                                 .foregroundColor(.white)
                             HStack(spacing: 6) {
                                 if !source.quality.isEmpty {
+                                    let is4K = source.quality.uppercased().contains("4K") || source.quality.contains("2160")
+                                    let is1080 = source.quality.contains("1080")
                                     Text(source.quality)
                                         .font(.system(size: 10, weight: .semibold))
-                                        .foregroundColor(.white)
+                                        .foregroundColor(is4K ? .black : .white)
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
-                                        .background(source.quality.contains("1080") ? Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.5) : Color(white: 0.15))
+                                        .background(
+                                            is4K ? Color(red: 1, green: 0.84, blue: 0) :
+                                            is1080 ? Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.5) :
+                                            Color(white: 0.15)
+                                        )
                                         .clipShape(RoundedRectangle(cornerRadius: 3))
                                 }
                                 if !source.language.isEmpty {
@@ -605,6 +632,8 @@ struct MediaDetailView: View {
 
     private func advanceToNextEpisode() {
         showPlayer = false
+        let prevSeason = selectedSeason
+        let prevEpisode = selectedEpisode
         if selectedEpisode < currentEpisodeCount {
             selectedEpisode += 1
         } else if let nextSeason = seasons.first(where: { $0.number == selectedSeason + 1 }) {
@@ -613,6 +642,14 @@ struct MediaDetailView: View {
         } else {
             return
         }
+        ContinueWatchingManager.shared.markEpisodeComplete(
+            media: media,
+            season: prevSeason,
+            episode: prevEpisode,
+            nextSeason: selectedSeason,
+            nextEpisode: selectedEpisode,
+            sourceURL: sources.first?.url ?? ""
+        )
         sources = []
         errorMessage = nil
         Task {
