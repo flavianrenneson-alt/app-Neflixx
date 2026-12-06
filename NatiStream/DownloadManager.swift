@@ -5,6 +5,7 @@ class DownloadManager: NSObject, ObservableObject {
     @Published var activeDownloads: [ActiveDownload] = []
     @Published var completedMedia: [DownloadedMedia] = []
     @Published var lastCompletedId: String?
+    @Published var lastError: String?
 
     private var downloadSession: URLSession!
     private var exportSessions: [String: AVAssetExportSession] = [:]
@@ -65,40 +66,67 @@ class DownloadManager: NSObject, ObservableObject {
         let headers = PlayerView.headersForURL(url)
         let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
 
-        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
-            startRegularDownload(id: id, url: url)
-            return
-        }
-
-        let filename = "\(id).mp4"
-        let dest = downloadsDir.appendingPathComponent(filename)
-        session.outputURL = dest
-        session.outputFileType = .mp4
-        session.shouldOptimizeForNetworkUse = true
-
-        exportSessions[id] = session
-
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            let progress = Double(session.progress)
-            if let idx = self.activeDownloads.firstIndex(where: { $0.id == id }) {
-                self.activeDownloads[idx].progress = progress
-            }
-        }
-        progressTimers[id] = timer
-
-        session.exportAsynchronously { [weak self] in
+        asset.loadValuesAsynchronously(forKeys: ["playable", "tracks", "duration"]) { [weak self] in
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                self.progressTimers[id]?.invalidate()
-                self.progressTimers.removeValue(forKey: id)
-                self.exportSessions.removeValue(forKey: id)
+                guard self.activeDownloads.contains(where: { $0.id == id }) else { return }
 
-                switch session.status {
-                case .completed:
-                    self.finishDownload(id: id, localPath: filename)
-                default:
+                var error: NSError?
+                let status = asset.statusOfValue(forKey: "playable", error: &error)
+                guard status == .loaded else {
                     self.handleError(id: id)
+                    return
+                }
+
+                let presets = AVAssetExportSession.exportPresets(compatibleWith: asset)
+                let preset: String
+                if presets.contains(AVAssetExportPresetHighestQuality) {
+                    preset = AVAssetExportPresetHighestQuality
+                } else if presets.contains(AVAssetExportPresetMediumQuality) {
+                    preset = AVAssetExportPresetMediumQuality
+                } else if presets.contains(AVAssetExportPresetPassthrough) {
+                    preset = AVAssetExportPresetPassthrough
+                } else {
+                    self.handleError(id: id)
+                    return
+                }
+
+                guard let exportSession = AVAssetExportSession(asset: asset, presetName: preset) else {
+                    self.handleError(id: id)
+                    return
+                }
+
+                let filename = "\(id).mp4"
+                let dest = self.downloadsDir.appendingPathComponent(filename)
+                try? FileManager.default.removeItem(at: dest)
+                exportSession.outputURL = dest
+                exportSession.outputFileType = .mp4
+                exportSession.shouldOptimizeForNetworkUse = true
+
+                self.exportSessions[id] = exportSession
+
+                let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+                    guard let self = self else { return }
+                    let progress = Double(exportSession.progress)
+                    if let idx = self.activeDownloads.firstIndex(where: { $0.id == id }) {
+                        self.activeDownloads[idx].progress = progress
+                    }
+                }
+                self.progressTimers[id] = timer
+
+                exportSession.exportAsynchronously { [weak self] in
+                    DispatchQueue.main.async {
+                        guard let self = self else { return }
+                        self.progressTimers[id]?.invalidate()
+                        self.progressTimers.removeValue(forKey: id)
+                        self.exportSessions.removeValue(forKey: id)
+
+                        if exportSession.status == .completed {
+                            self.finishDownload(id: id, localPath: filename)
+                        } else {
+                            self.handleError(id: id)
+                        }
+                    }
                 }
             }
         }
@@ -193,9 +221,11 @@ class DownloadManager: NSObject, ObservableObject {
     // MARK: - Error
 
     private func handleError(id: String) {
+        let title = activeDownloads.first(where: { $0.id == id })?.title ?? "Inconnu"
         activeDownloads.removeAll { $0.id == id }
         speedTrackers.removeValue(forKey: id)
         downloadMeta.removeValue(forKey: id)
+        lastError = "Echec du telechargement : \(title)"
     }
 
     // MARK: - Persistence

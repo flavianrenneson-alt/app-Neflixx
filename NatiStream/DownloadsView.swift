@@ -90,6 +90,14 @@ struct DownloadsView: View {
                 Text("\(media.title) est pret a etre regarde !")
             }
         }
+        .alert("Erreur", isPresented: Binding(
+            get: { downloadManager.lastError != nil },
+            set: { if !$0 { downloadManager.lastError = nil } }
+        )) {
+            Button("OK") { downloadManager.lastError = nil }
+        } message: {
+            Text(downloadManager.lastError ?? "")
+        }
     }
 
     private var headerBar: some View {
