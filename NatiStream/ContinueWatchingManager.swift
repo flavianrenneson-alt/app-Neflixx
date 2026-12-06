@@ -71,6 +71,17 @@ final class ContinueWatchingManager: ObservableObject {
         save()
     }
 
+    func addImported(_ newItems: [WatchProgress]) {
+        for item in newItems {
+            if !items.contains(where: { $0.tmdbId == item.tmdbId }) {
+                items.append(item)
+            }
+        }
+        items.sort { $0.lastWatched > $1.lastWatched }
+        if items.count > 30 { items = Array(items.prefix(30)) }
+        save()
+    }
+
     func clear() {
         items = []
         save()

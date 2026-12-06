@@ -1,4 +1,12 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+struct NatiStreamExport: Codable {
+    let version: String
+    let exportDate: Date
+    let continueWatching: [WatchProgress]
+    let watchlist: [WatchlistItem]
+}
 
 struct ProfileView: View {
     @EnvironmentObject var downloadManager: DownloadManager
@@ -14,6 +22,10 @@ struct ProfileView: View {
     @State private var showClearAlert = false
     @State private var showClearWatchlistAlert = false
     @State private var showAbout = false
+    @State private var showExportDone = false
+    @State private var showImporter = false
+    @State private var importMessage = ""
+    @State private var showImportAlert = false
 
     var body: some View {
         ZStack {
@@ -59,6 +71,20 @@ struct ProfileView: View {
             Text("Supprimer tous les titres de Ma liste ?")
         }
         .sheet(isPresented: $showAbout) { aboutView }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                importData(from: url)
+            case .failure:
+                importMessage = "Impossible d'ouvrir le fichier"
+                showImportAlert = true
+            }
+        }
+        .alert("Import", isPresented: $showImportAlert) {
+            Button("OK") {}
+        } message: {
+            Text(importMessage)
+        }
     }
 
     private var avatarSection: some View {
@@ -310,6 +336,43 @@ struct ProfileView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
             }
+
+            Button { exportData() } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 17))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .frame(width: 28)
+                    Text("Exporter mes donnees")
+                        .font(.system(size: 16))
+                        .foregroundColor(.white)
+                    Spacer()
+                    let total = continueWatching.items.count + watchlist.items.count
+                    Text("\(total) titres")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.4))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
+
+            Button { showImporter = true } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 17))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .frame(width: 28)
+                    Text("Importer des donnees")
+                        .font(.system(size: 16))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Image(systemName: "doc.badge.plus")
+                        .font(.system(size: 13))
+                        .foregroundColor(Color(white: 0.4))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
         }
         .background(Color(white: 0.06))
         .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -387,6 +450,7 @@ struct ProfileView: View {
                     featureRow("Vitesse de lecture", "0.5x a 2x reglable")
                     featureRow("Recherche avancee", "Filtres par type et genre")
                     featureRow("Partage", "Envoi de fichiers telecharges")
+                    featureRow("Import / Export", "Sauvegarde et restauration des donnees")
                 }
                 .padding(.horizontal, 30)
                 .padding(.top, 10)
@@ -399,6 +463,77 @@ struct ProfileView: View {
                     .padding(.bottom, 30)
             }
         }
+    }
+
+    private func exportData() {
+        let export = NatiStreamExport(
+            version: "5.1",
+            exportDate: Date(),
+            continueWatching: continueWatching.items,
+            watchlist: watchlist.items
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(export) else { return }
+
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("NatiStream_Export.json")
+        try? data.write(to: tempURL)
+
+        let av = UIActivityViewController(activityItems: [tempURL], applicationActivities: nil)
+        if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let root = scene.windows.first?.rootViewController {
+            if let popover = av.popoverPresentationController {
+                popover.sourceView = root.view
+                popover.sourceRect = CGRect(x: root.view.bounds.midX, y: root.view.bounds.midY, width: 0, height: 0)
+                popover.permittedArrowDirections = []
+            }
+            root.present(av, animated: true)
+        }
+    }
+
+    private func importData(from url: URL) {
+        guard url.startAccessingSecurityScopedResource() else {
+            importMessage = "Acces au fichier refuse"
+            showImportAlert = true
+            return
+        }
+        defer { url.stopAccessingSecurityScopedResource() }
+
+        guard let data = try? Data(contentsOf: url) else {
+            importMessage = "Impossible de lire le fichier"
+            showImportAlert = true
+            return
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let imported = try? decoder.decode(NatiStreamExport.self, from: data) else {
+            importMessage = "Format de fichier invalide"
+            showImportAlert = true
+            return
+        }
+
+        let beforeWatching = continueWatching.items.count
+        continueWatching.addImported(imported.continueWatching)
+        let addedWatching = continueWatching.items.count - beforeWatching
+
+        var addedList = 0
+        for item in imported.watchlist {
+            if !watchlist.items.contains(where: { $0.tmdbId == item.tmdbId }) {
+                let media = NatiMedia(
+                    tmdbId: item.tmdbId, title: item.title, originalTitle: nil,
+                    year: nil, releaseDate: nil, overview: nil, rating: nil,
+                    poster: item.poster, backdrop: nil, type: item.type, genreIds: nil
+                )
+                watchlist.toggle(media)
+                addedList += 1
+            }
+        }
+
+        importMessage = "\(addedWatching) historique(s) et \(addedList) titre(s) importes"
+        showImportAlert = true
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     private func featureRow(_ title: String, _ desc: String) -> some View {

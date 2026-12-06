@@ -26,6 +26,7 @@ struct PlayerView: View {
     @State private var autoFallbackTask: Task<Void, Never>?
     @State private var autoFallbackCountdown: Int = 0
     @State private var isTornDown = false
+    @State private var retriedOnce = false
 
     var body: some View {
         ZStack {
@@ -163,6 +164,16 @@ struct PlayerView: View {
                     self.isLoading = false
                     self.loadingTimeoutTask?.cancel()
                 case .failed:
+                    let code = (playerItem.error as NSError?)?.code ?? 0
+                    if !self.retriedOnce && (code == -12646 || code == -12938 || code == -12937) {
+                        self.retriedOnce = true
+                        self.teardownPlayer()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                            self.isLoading = true
+                            self.setupPlayer()
+                        }
+                        return
+                    }
                     let desc = playerItem.error?.localizedDescription ?? "Source indisponible"
                     self.errorMessage = desc
                     self.isLoading = false
@@ -187,7 +198,21 @@ struct PlayerView: View {
         NotificationCenter.default.addObserver(
             forName: .AVPlayerItemFailedToPlayToEndTime,
             object: item, queue: .main
-        ) { _ in
+        ) { notif in
+            let code = ((notif.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?.code) ?? 0
+            if !self.retriedOnce && (code == -12646 || code == -12938 || code == -12937) {
+                self.retriedOnce = true
+                let currentTime = self.player?.currentTime()
+                self.teardownPlayer()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    self.isLoading = true
+                    self.setupPlayer()
+                    if let t = currentTime, t.isValid && t.seconds > 1 {
+                        self.player?.seek(to: t)
+                    }
+                }
+                return
+            }
             if self.errorMessage == nil {
                 self.errorMessage = "La lecture a echoue en cours de visionnage"
                 self.scheduleAutoFallback()
@@ -317,6 +342,10 @@ struct PlayerView: View {
             referer = "https://streamsb.net/"
         } else if host.contains("supervideo") {
             referer = "https://supervideo.tv/"
+        } else if host.contains("finepulfe") {
+            referer = "https://finepulfe.xyz/"
+        } else if host.contains("vmget") || host.contains("vgetx") {
+            referer = "https://natistream.fr/"
         } else if !host.isEmpty {
             let parts = host.split(separator: ".")
             if parts.count >= 2 {
