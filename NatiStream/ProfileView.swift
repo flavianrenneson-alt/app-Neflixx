@@ -26,6 +26,7 @@ struct ProfileView: View {
     @State private var showImporter = false
     @State private var importMessage = ""
     @State private var showImportAlert = false
+    @State private var cacheVersion = 0
 
     var body: some View {
         ZStack {
@@ -146,6 +147,7 @@ struct ProfileView: View {
     }
 
     private var formattedStorage: String {
+        let _ = cacheVersion
         let downloadSize = downloadManager.totalStorageUsed
         let cacheSize = URLCache.shared.currentDiskUsage
         let total = downloadSize + Int64(cacheSize)
@@ -318,6 +320,7 @@ struct ProfileView: View {
 
             Button {
                 URLCache.shared.removeAllCachedResponses()
+                cacheVersion += 1
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } label: {
                 HStack(spacing: 14) {
@@ -329,6 +332,7 @@ struct ProfileView: View {
                         .font(.system(size: 16))
                         .foregroundColor(.white)
                     Spacer()
+                    let _ = cacheVersion
                     Text(ByteCountFormatter.string(fromByteCount: Int64(URLCache.shared.currentDiskUsage), countStyle: .file))
                         .font(.system(size: 12))
                         .foregroundColor(Color(white: 0.4))
