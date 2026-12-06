@@ -6,6 +6,7 @@ struct DownloadsView: View {
     @State private var playingMedia: DownloadedMedia?
     @State private var showDeleteAll = false
     @State private var sortOrder = "date"
+    @State private var justFinished: DownloadedMedia?
 
     private var sortedCompletedMedia: [DownloadedMedia] {
         switch sortOrder {
@@ -64,6 +65,30 @@ struct DownloadsView: View {
             let url = downloadManager.localURL(for: media)
             PlayerView(videoURL: url, title: media.title, onDismiss: { playingMedia = nil })
                 .environmentObject(downloadManager)
+        }
+        .onChange(of: downloadManager.lastCompletedId) { newId in
+            guard let newId = newId,
+                  let media = downloadManager.completedMedia.first(where: { $0.id == newId }) else { return }
+            justFinished = media
+        }
+        .alert("Telechargement termine", isPresented: Binding(
+            get: { justFinished != nil },
+            set: { if !$0 { justFinished = nil } }
+        )) {
+            if let media = justFinished {
+                Button("Regarder") {
+                    let m = media
+                    justFinished = nil
+                    playingMedia = m
+                }
+                Button("Plus tard", role: .cancel) {
+                    justFinished = nil
+                }
+            }
+        } message: {
+            if let media = justFinished {
+                Text("\(media.title) est pret a etre regarde !")
+            }
         }
     }
 
