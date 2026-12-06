@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import UIKit
 import UserNotifications
+import ActivityKit
 
 class DownloadManager: NSObject, ObservableObject {
     @Published var activeDownloads: [ActiveDownload] = []
@@ -111,6 +112,7 @@ class DownloadManager: NSObject, ObservableObject {
         speedTrackers[id] = SpeedTracker()
 
         postNotification(id: id, title: "Telechargement en cours", body: title, sound: false)
+        startLiveActivity(id: id, title: title)
 
         if isHLS(url) {
             startHLSDownload(id: id, url: url, title: title, type: type)
@@ -290,6 +292,7 @@ class DownloadManager: NSObject, ObservableObject {
 
             try? FileManager.default.removeItem(at: segDirURL)
 
+            await MainActor.run { self.updateLiveActivity(id: downloadId, progress: 1.0, status: "converting") }
             let converted = await self.tsToMP4(src: tsPath, dst: mp4Path)
             let finalName: String
             if converted {
@@ -372,6 +375,7 @@ class DownloadManager: NSObject, ObservableObject {
         if !doneTitle.isEmpty {
             postNotification(id: "done-\(id)", title: "Telechargement termine !", body: "\(doneTitle) est pret", sound: true)
         }
+        endLiveActivity(id: id, status: "done")
         clearDirectInfo(id: id)
     }
 
@@ -424,6 +428,7 @@ class DownloadManager: NSObject, ObservableObject {
         let title = activeDownloads.first(where: { $0.id == id })?.title ?? hlsState[id]?.title ?? ""
         removeNotification(id: id)
         lastNotifiedPct.removeValue(forKey: id)
+        endLiveActivity(id: id, status: "error")
         if !title.isEmpty {
             postNotification(id: "err-\(id)", title: "Echec du telechargement", body: title, sound: true)
         }
@@ -580,7 +585,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
     }
 }
 
-// MARK: - Notifications
+// MARK: - Notifications & Live Activity
 extension DownloadManager: UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound])
@@ -603,9 +608,46 @@ extension DownloadManager: UNUserNotificationCenterDelegate {
     func notifyProgress(id: String, title: String, progress: Double) {
         let pct = Int(progress * 100)
         let last = lastNotifiedPct[id] ?? -1
-        guard pct / 10 > last / 10 else { return }
-        lastNotifiedPct[id] = pct
-        postNotification(id: id, title: "Telechargement — \(pct)%", body: title, sound: false)
+        if pct / 10 > last / 10 {
+            lastNotifiedPct[id] = pct
+            postNotification(id: id, title: "Telechargement — \(pct)%", body: title, sound: false)
+        }
+        updateLiveActivity(id: id, progress: progress, status: "downloading")
+    }
+
+    // MARK: Live Activity
+
+    func startLiveActivity(id: String, title: String) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let attrs = DownloadActivityAttributes(title: title, downloadId: id)
+        let state = DownloadActivityAttributes.ContentState(progress: 0, status: "downloading")
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(7200))
+        _ = try? Activity.request(attributes: attrs, content: content)
+    }
+
+    func updateLiveActivity(id: String, progress: Double, status: String) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let state = DownloadActivityAttributes.ContentState(progress: progress, status: status)
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(7200))
+        Task {
+            for activity in Activity<DownloadActivityAttributes>.activities where activity.attributes.downloadId == id {
+                await activity.update(content)
+                break
+            }
+        }
+    }
+
+    func endLiveActivity(id: String, status: String) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let progress: Double = status == "done" ? 1.0 : 0
+        let state = DownloadActivityAttributes.ContentState(progress: progress, status: status)
+        let content = ActivityContent(state: state, staleDate: nil)
+        Task {
+            for activity in Activity<DownloadActivityAttributes>.activities where activity.attributes.downloadId == id {
+                await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(5)))
+                break
+            }
+        }
     }
 }
 
