@@ -33,12 +33,20 @@ struct HomeView: View {
     @State private var actionMovies: [NatiMedia] = []
     @State private var comedyMovies: [NatiMedia] = []
     @State private var horrorMovies: [NatiMedia] = []
+    @State private var sciFiMovies: [NatiMedia] = []
+    @State private var dramaMovies: [NatiMedia] = []
+    @State private var romanceMovies: [NatiMedia] = []
+    @State private var docMovies: [NatiMedia] = []
     @State private var selectedCategory = "movie"
     @State private var isLoading = true
     @State private var selectedMedia: NatiMedia?
     @State private var loadError = false
     @State private var showRandomPick = false
     @State private var randomMedia: NatiMedia?
+    @State private var heroIndex = 0
+    @State private var heroTimer: Timer?
+    @State private var showToast = false
+    @State private var toastMessage = ""
     @StateObject private var watchlist = WatchlistManager.shared
     @StateObject private var continueWatching = ContinueWatchingManager.shared
     @EnvironmentObject var downloadManager: DownloadManager
@@ -66,9 +74,31 @@ struct HomeView: View {
                     }
                     .refreshable { await loadContent() }
                 }
+
+                if showToast {
+                    VStack {
+                        Spacer()
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.green)
+                            Text(toastMessage)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.white)
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .background(Color(white: 0.12))
+                        .clipShape(Capsule())
+                        .padding(.bottom, 100)
+                    }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(10)
+                }
             }
             .navigationBarHidden(true)
             .task { await loadContent() }
+            .onAppear { startHeroTimer() }
+            .onDisappear { heroTimer?.invalidate() }
             .onReceive(NotificationCenter.default.publisher(for: .openMedia)) { notif in
                 if let media = notif.object as? NatiMedia {
                     selectedMedia = nil
@@ -82,6 +112,17 @@ struct HomeView: View {
                     .environmentObject(downloadManager)
                     .environmentObject(watchlist)
                     .environmentObject(continueWatching)
+            }
+        }
+    }
+
+    private func startHeroTimer() {
+        heroTimer?.invalidate()
+        heroTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { _ in
+            let count = min(currentList.count, 5)
+            guard count > 1 else { return }
+            withAnimation(.easeInOut(duration: 0.5)) {
+                heroIndex = (heroIndex + 1) % count
             }
         }
     }
@@ -122,7 +163,10 @@ struct HomeView: View {
         HStack(spacing: 8) {
             ForEach(categories, id: \.1) { name, type in
                 Button {
-                    withAnimation(.easeInOut(duration: 0.15)) { selectedCategory = type }
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        selectedCategory = type
+                        heroIndex = 0
+                    }
                 } label: {
                     Text(name)
                         .font(.system(size: 13, weight: selectedCategory == type ? .bold : .medium))
@@ -142,7 +186,9 @@ struct HomeView: View {
     @ViewBuilder
     private var heroSection: some View {
         let items = currentList
-        if let featured = items.first {
+        let safeIndex = items.isEmpty ? 0 : min(heroIndex, items.count - 1)
+        if !items.isEmpty {
+            let featured = items[safeIndex]
             Button { selectedMedia = featured } label: {
                 ZStack(alignment: .bottomLeading) {
                     AsyncImage(url: featured.backdropURL) { phase in
@@ -218,6 +264,19 @@ struct HomeView: View {
                 .padding(.horizontal, 12)
             }
             .buttonStyle(.plain)
+            .id(featured.tmdbId)
+
+            if min(items.count, 5) > 1 {
+                HStack(spacing: 5) {
+                    ForEach(0..<min(items.count, 5), id: \.self) { idx in
+                        Circle()
+                            .fill(idx == safeIndex ? Color.white : Color(white: 0.3))
+                            .frame(width: 6, height: 6)
+                    }
+                }
+                .padding(.top, 6)
+                .frame(maxWidth: .infinity)
+            }
         }
     }
 
@@ -251,9 +310,24 @@ struct HomeView: View {
             default:
                 top10Carousel(title: "Top 10 en France", items: Array(trendingMovies.prefix(10)))
                 carousel(title: "Tendances", items: trendingMovies)
+                if trendingMovies.count > 10 {
+                    carousel(title: "Nouveautes", items: Array(trendingMovies.suffix(from: min(10, trendingMovies.count)).shuffled().prefix(20)))
+                }
                 carousel(title: "Action", items: actionMovies)
                 carousel(title: "Comedie", items: comedyMovies)
                 carousel(title: "Horreur & Thriller", items: horrorMovies)
+                if !sciFiMovies.isEmpty {
+                    carousel(title: "Science-Fiction", items: sciFiMovies)
+                }
+                if !dramaMovies.isEmpty {
+                    carousel(title: "Drame", items: dramaMovies)
+                }
+                if !romanceMovies.isEmpty {
+                    carousel(title: "Romance", items: romanceMovies)
+                }
+                if !docMovies.isEmpty {
+                    carousel(title: "Documentaires", items: docMovies)
+                }
                 carousel(title: "Series", items: trendingSeries)
                 if !animes.isEmpty {
                     carousel(title: "Animes", items: animes)
@@ -273,48 +347,82 @@ struct HomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
                     ForEach(continueWatching.items) { item in
-                        Button {
-                            let media = NatiMedia(
-                                tmdbId: item.tmdbId, title: item.title, originalTitle: nil,
-                                year: nil, releaseDate: nil, overview: nil, rating: nil,
-                                poster: item.poster, backdrop: item.backdrop,
-                                type: item.type, genreIds: nil
-                            )
-                            selectedMedia = media
-                        } label: {
-                            VStack(alignment: .leading, spacing: 0) {
-                                AsyncImage(url: item.backdropURL ?? item.posterURL) { phase in
-                                    if let image = phase.image {
-                                        image.resizable().aspectRatio(16/9, contentMode: .fill)
-                                    } else {
-                                        ShimmerView()
+                        ZStack(alignment: .topTrailing) {
+                            Button {
+                                let media = NatiMedia(
+                                    tmdbId: item.tmdbId, title: item.title, originalTitle: nil,
+                                    year: nil, releaseDate: nil, overview: nil, rating: nil,
+                                    poster: item.poster, backdrop: item.backdrop,
+                                    type: item.type, genreIds: nil
+                                )
+                                selectedMedia = media
+                            } label: {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    ZStack {
+                                        AsyncImage(url: item.backdropURL ?? item.posterURL) { phase in
+                                            if let image = phase.image {
+                                                image.resizable().aspectRatio(16/9, contentMode: .fill)
+                                            } else {
+                                                ShimmerView()
+                                            }
+                                        }
+                                        .frame(width: 170, height: 96)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                                        Image(systemName: "play.circle.fill")
+                                            .font(.system(size: 30))
+                                            .foregroundColor(.white.opacity(0.85))
+                                            .shadow(color: .black.opacity(0.5), radius: 4)
+                                    }
+
+                                    GeometryReader { geo in
+                                        ZStack(alignment: .leading) {
+                                            Rectangle().fill(Color(white: 0.2)).frame(height: 3)
+                                            Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                                .frame(width: geo.size.width * item.progress, height: 3)
+                                        }
+                                    }
+                                    .frame(height: 3)
+
+                                    Text(item.title)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(Color(white: 0.5))
+                                        .lineLimit(1)
+                                        .padding(.top, 4)
+
+                                    HStack(spacing: 4) {
+                                        Text(item.remainingText)
+                                            .font(.system(size: 10))
+                                            .foregroundColor(Color(white: 0.3))
+                                        if let epText = item.episodeText {
+                                            Text("·")
+                                                .font(.system(size: 10))
+                                                .foregroundColor(Color(white: 0.2))
+                                            Text(epText)
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                        }
                                     }
                                 }
-                                .frame(width: 170, height: 96)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-
-                                GeometryReader { geo in
-                                    ZStack(alignment: .leading) {
-                                        Rectangle().fill(Color(white: 0.2)).frame(height: 3)
-                                        Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
-                                            .frame(width: geo.size.width * item.progress, height: 3)
-                                    }
-                                }
-                                .frame(height: 3)
-
-                                Text(item.title)
-                                    .font(.system(size: 11))
-                                    .foregroundColor(Color(white: 0.5))
-                                    .lineLimit(1)
-                                    .padding(.top, 4)
-
-                                Text(item.remainingText)
-                                    .font(.system(size: 10))
-                                    .foregroundColor(Color(white: 0.3))
+                                .frame(width: 170)
                             }
-                            .frame(width: 170)
+                            .buttonStyle(.plain)
+
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    continueWatching.remove(tmdbId: item.tmdbId)
+                                }
+                                haptic(.light)
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(5)
+                                    .background(Color.black.opacity(0.6))
+                                    .clipShape(Circle())
+                            }
+                            .padding(4)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -424,6 +532,27 @@ struct HomeView: View {
             }
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                selectedMedia = media
+            } label: {
+                Label("Voir les details", systemImage: "info.circle")
+            }
+            Button {
+                watchlist.toggle(media)
+                haptic(.light)
+            } label: {
+                Label(
+                    watchlist.isInList(media.tmdbId) ? "Retirer de Ma liste" : "Ajouter a Ma liste",
+                    systemImage: watchlist.isInList(media.tmdbId) ? "minus.circle" : "plus.circle"
+                )
+            }
+            Button {
+                showToastMessage("Ouvrez le titre pour telecharger")
+            } label: {
+                Label("Telecharger", systemImage: "arrow.down.to.line")
+            }
+        }
     }
 
     private var shimmerHome: some View {
@@ -484,6 +613,14 @@ struct HomeView: View {
         UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 
+    private func showToastMessage(_ msg: String) {
+        toastMessage = msg
+        withAnimation(.easeInOut(duration: 0.3)) { showToast = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            withAnimation(.easeInOut(duration: 0.3)) { showToast = false }
+        }
+    }
+
     private func loadContent() async {
         isLoading = trendingMovies.isEmpty
         loadError = false
@@ -504,11 +641,19 @@ struct HomeView: View {
             async let actionReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 28)
             async let comedyReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 35)
             async let horrorReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 27)
+            async let sciFiReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 878)
+            async let dramaReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 18)
+            async let romanceReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 10749)
+            async let docReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 99)
 
             if let a = try? await animesReq { animes = a.results }
             if let act = try? await actionReq { actionMovies = act.results }
             if let com = try? await comedyReq { comedyMovies = com.results }
             if let hor = try? await horrorReq { horrorMovies = hor.results }
+            if let sf = try? await sciFiReq { sciFiMovies = sf.results }
+            if let dr = try? await dramaReq { dramaMovies = dr.results }
+            if let ro = try? await romanceReq { romanceMovies = ro.results }
+            if let doc = try? await docReq { docMovies = doc.results }
         }
 
         isLoading = false

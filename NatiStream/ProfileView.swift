@@ -9,7 +9,10 @@ struct ProfileView: View {
     @AppStorage("notifications_enabled") private var notificationsEnabled = true
     @AppStorage("max_quality") private var maxQuality = "1080p"
     @AppStorage("subtitle_language") private var subtitleLanguage = "Francais"
+    @AppStorage("auto_next_episode") private var autoNextEpisode = true
+    @AppStorage("data_saver") private var dataSaver = false
     @State private var showClearAlert = false
+    @State private var showClearWatchlistAlert = false
     @State private var showAbout = false
 
     var body: some View {
@@ -30,11 +33,30 @@ struct ProfileView: View {
                 .padding(.bottom, 100)
             }
         }
-        .alert("Effacer les donnees", isPresented: $showClearAlert) {
+        .alert("Effacer l'historique", isPresented: $showClearAlert) {
             Button("Annuler", role: .cancel) {}
-            Button("Effacer", role: .destructive) { clearAllData() }
+            Button("Effacer", role: .destructive) {
+                continueWatching.clear()
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            }
         } message: {
-            Text("Supprimer l'historique, la watchlist et les donnees de lecture ?")
+            Text("Supprimer tout l'historique de lecture ?")
+        }
+        .alert("Vider Ma liste", isPresented: $showClearWatchlistAlert) {
+            Button("Annuler", role: .cancel) {}
+            Button("Vider", role: .destructive) {
+                for item in watchlist.items {
+                    let media = NatiMedia(
+                        tmdbId: item.tmdbId, title: item.title, originalTitle: nil,
+                        year: nil, releaseDate: nil, overview: nil, rating: nil,
+                        poster: item.poster, backdrop: nil, type: item.type, genreIds: nil
+                    )
+                    watchlist.toggle(media)
+                }
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            }
+        } message: {
+            Text("Supprimer tous les titres de Ma liste ?")
         }
         .sheet(isPresented: $showAbout) { aboutView }
     }
@@ -75,7 +97,7 @@ struct ProfileView: View {
                     .clipShape(Capsule())
             }
 
-            Text("Sans pub · Illimite · 1080p")
+            Text("Sans pub · Illimite · 1080p · Multi-sources")
                 .font(.system(size: 12))
                 .foregroundColor(Color(white: 0.4))
         }
@@ -150,6 +172,7 @@ struct ProfileView: View {
             .padding(.vertical, 14)
 
             toggleRow(icon: "play.circle", title: "Lecture auto", isOn: $autoplayEnabled)
+            toggleRow(icon: "forward.fill", title: "Episode suivant auto", isOn: $autoNextEpisode)
 
             HStack(spacing: 14) {
                 Image(systemName: "captions.bubble")
@@ -179,6 +202,7 @@ struct ProfileView: View {
             .padding(.vertical, 14)
 
             settingRow(icon: "airplayaudio", title: "AirPlay & PiP", detail: "Active", detailColor: Color(red: 0.27, green: 0.83, blue: 0.42))
+            settingRow(icon: "forward.end.fill", title: "Sources multiples", detail: "Auto-fallback", detailColor: Color(red: 0.27, green: 0.83, blue: 0.42))
         }
         .background(Color(white: 0.06))
         .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -190,6 +214,7 @@ struct ProfileView: View {
             sectionTitle("Telechargements")
 
             toggleRow(icon: "wifi", title: "Wi-Fi uniquement", isOn: $wifiOnlyDownloads)
+            toggleRow(icon: "gauge.with.dots.needle.33percent", title: "Economiseur de donnees", isOn: $dataSaver)
 
             settingRow(icon: "internaldrive", title: "Espace utilise",
                        detail: ByteCountFormatter.string(fromByteCount: downloadManager.totalStorageUsed, countStyle: .file),
@@ -200,6 +225,7 @@ struct ProfileView: View {
                     for media in downloadManager.completedMedia {
                         downloadManager.deleteMedia(media)
                     }
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 } label: {
                     HStack(spacing: 14) {
                         Image(systemName: "trash")
@@ -238,6 +264,24 @@ struct ProfileView: View {
                         .foregroundColor(.white)
                     Spacer()
                     Text("\(continueWatching.items.count) titres")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.4))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
+
+            Button { showClearWatchlistAlert = true } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "bookmark.slash")
+                        .font(.system(size: 17))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .frame(width: 28)
+                    Text("Vider Ma liste")
+                        .font(.system(size: 16))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text("\(watchlist.items.count) titres")
                         .font(.system(size: 12))
                         .foregroundColor(Color(white: 0.4))
                 }
@@ -326,24 +370,28 @@ struct ProfileView: View {
                         .foregroundColor(.white)
                 }
 
-                Text("Version 4.0")
+                Text("Version 5.0")
                     .font(.system(size: 15))
                     .foregroundColor(Color(white: 0.5))
 
                 VStack(spacing: 8) {
                     featureRow("Sans publicite", "Bypass VIP integre")
-                    featureRow("1080p Max", "Qualite optimale")
-                    featureRow("Telechargement", "Visionnage hors-ligne")
-                    featureRow("Multi-sources", "Choix du lecteur")
+                    featureRow("1080p Max", "Qualite optimale automatique")
+                    featureRow("Multi-sources", "Fallback auto entre sources")
+                    featureRow("Telechargement", "Visionnage hors-ligne MP4 & HLS")
                     featureRow("Ma Liste", "Sauvegarde de favoris")
-                    featureRow("Reprendre", "Suivi de progression")
+                    featureRow("Reprendre", "Suivi de progression par episode")
+                    featureRow("Episode suivant", "Avance auto 30s avant la fin")
+                    featureRow("AirPlay & PiP", "Diffusion et Picture-in-Picture")
+                    featureRow("Vitesse de lecture", "0.5x a 2x reglable")
+                    featureRow("Recherche avancee", "Filtres par type et genre")
                 }
                 .padding(.horizontal, 30)
                 .padding(.top, 10)
 
                 Spacer()
 
-                Text("Application non-officielle")
+                Text("Application non-officielle — usage personnel")
                     .font(.system(size: 12))
                     .foregroundColor(Color(white: 0.3))
                     .padding(.bottom, 30)
@@ -418,14 +466,9 @@ struct ProfileView: View {
     }
 
     private var versionLabel: some View {
-        Text("NatiStream v4.0 — Sans pub — 1080p — Natif")
+        Text("NatiStream v5.0 — Sans pub — Multi-sources — Natif iOS")
             .font(.system(size: 12))
             .foregroundColor(Color(white: 0.3))
             .padding(.top, 8)
-    }
-
-    private func clearAllData() {
-        continueWatching.clear()
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 }

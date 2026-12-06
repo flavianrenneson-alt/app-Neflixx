@@ -5,34 +5,25 @@ struct DownloadsView: View {
     @EnvironmentObject var downloadManager: DownloadManager
     @State private var playingMedia: DownloadedMedia?
     @State private var showDeleteAll = false
+    @State private var sortOrder = "date"
+
+    private var sortedCompletedMedia: [DownloadedMedia] {
+        switch sortOrder {
+        case "size":
+            return downloadManager.completedMedia.sorted { $0.fileSize > $1.fileSize }
+        case "name":
+            return downloadManager.completedMedia.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        default:
+            return downloadManager.completedMedia.sorted { $0.downloadDate > $1.downloadDate }
+        }
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                HStack {
-                    HStack(spacing: 0) {
-                        Text("NATI")
-                            .font(.system(size: 20, weight: .black))
-                            .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
-                        Text("STREAM")
-                            .font(.system(size: 20, weight: .light))
-                            .foregroundColor(.white.opacity(0.9))
-                    }
-                    Spacer()
-                    if !downloadManager.completedMedia.isEmpty {
-                        Button { showDeleteAll = true } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 14))
-                                .foregroundColor(Color(white: 0.4))
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
-
+                headerBar
                 storageBar
 
                 if downloadManager.activeDownloads.isEmpty && downloadManager.completedMedia.isEmpty {
@@ -47,9 +38,9 @@ struct DownloadsView: View {
                                 }
                             }
 
-                            if !downloadManager.completedMedia.isEmpty {
-                                sectionHeader("Termines (\(downloadManager.completedMedia.count))")
-                                ForEach(downloadManager.completedMedia) { media in
+                            if !sortedCompletedMedia.isEmpty {
+                                sectionHeader("Termines (\(sortedCompletedMedia.count))")
+                                ForEach(sortedCompletedMedia) { media in
                                     completedRow(media)
                                 }
                             }
@@ -71,22 +62,68 @@ struct DownloadsView: View {
         }
         .fullScreenCover(item: $playingMedia) { media in
             let url = downloadManager.localURL(for: media)
-            PlayerView(videoURL: url, title: media.title, onDismiss: {
-                playingMedia = nil
-            })
-            .environmentObject(downloadManager)
-            .onAppear {
-                downloadManager.objectWillChange.send()
+            PlayerView(videoURL: url, title: media.title, onDismiss: { playingMedia = nil })
+                .environmentObject(downloadManager)
+        }
+    }
+
+    private var headerBar: some View {
+        HStack {
+            HStack(spacing: 0) {
+                Text("NATI")
+                    .font(.system(size: 20, weight: .black))
+                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                Text("STREAM")
+                    .font(.system(size: 20, weight: .light))
+                    .foregroundColor(.white.opacity(0.9))
+            }
+            Spacer()
+
+            if !downloadManager.completedMedia.isEmpty {
+                Menu {
+                    Section("Trier par") {
+                        Button {
+                            sortOrder = "date"
+                        } label: {
+                            Label("Date", systemImage: sortOrder == "date" ? "checkmark" : "calendar")
+                        }
+                        Button {
+                            sortOrder = "size"
+                        } label: {
+                            Label("Taille", systemImage: sortOrder == "size" ? "checkmark" : "externaldrive")
+                        }
+                        Button {
+                            sortOrder = "name"
+                        } label: {
+                            Label("Nom", systemImage: sortOrder == "name" ? "checkmark" : "textformat")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 14))
+                        .foregroundColor(Color(white: 0.4))
+                        .padding(6)
+                }
+
+                Button { showDeleteAll = true } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 14))
+                        .foregroundColor(Color(white: 0.4))
+                        .padding(6)
+                }
             }
         }
-        .onChange(of: downloadManager.completedMedia.count) { _ in
-            downloadManager.objectWillChange.send()
-        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
     }
 
     private var storageBar: some View {
         let used = downloadManager.totalStorageUsed
         let label = ByteCountFormatter.string(fromByteCount: used, countStyle: .file)
+        let estimatedTotal: Int64 = 64_000_000_000
+        let pct = used > 0 ? min(Double(used) / Double(estimatedTotal), 1.0) : 0
+
         return VStack(spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: "internaldrive")
@@ -96,6 +133,11 @@ struct DownloadsView: View {
                     .font(.system(size: 13))
                     .foregroundColor(Color(white: 0.5))
                 Spacer()
+                if used > 0 {
+                    Text(String(format: "%.1f%%", pct * 100))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Color(white: 0.3))
+                }
                 Text("\(downloadManager.completedMedia.count) fichiers")
                     .font(.system(size: 12))
                     .foregroundColor(Color(white: 0.3))
@@ -107,8 +149,12 @@ struct DownloadsView: View {
                         RoundedRectangle(cornerRadius: 2)
                             .fill(Color(white: 0.1))
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(Color(red: 0.9, green: 0.04, blue: 0.05))
-                            .frame(width: min(geo.size.width, geo.size.width * CGFloat(used) / CGFloat(max(1, used + 500_000_000))))
+                            .fill(
+                                pct > 0.8
+                                    ? Color(red: 0.9, green: 0.04, blue: 0.05)
+                                    : Color(red: 0.27, green: 0.83, blue: 0.42)
+                            )
+                            .frame(width: max(2, geo.size.width * CGFloat(pct)))
                     }
                 }
                 .frame(height: 3)
@@ -121,13 +167,18 @@ struct DownloadsView: View {
     private var emptyState: some View {
         VStack(spacing: 16) {
             Spacer()
-            Image(systemName: "arrow.down.circle")
-                .font(.system(size: 50))
-                .foregroundColor(Color(white: 0.15))
+            ZStack {
+                Circle()
+                    .fill(Color(white: 0.06))
+                    .frame(width: 100, height: 100)
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 50))
+                    .foregroundColor(Color(white: 0.15))
+            }
             Text("Aucun telechargement")
                 .font(.system(size: 17, weight: .medium))
                 .foregroundColor(Color(white: 0.4))
-            Text("Les films et series telecharges\napparaitront ici")
+            Text("Telechargez des films et series\npour les regarder hors-ligne")
                 .font(.system(size: 14))
                 .foregroundColor(Color(white: 0.3))
                 .multilineTextAlignment(.center)
@@ -195,41 +246,67 @@ struct DownloadsView: View {
     }
 
     private func completedRow(_ media: DownloadedMedia) -> some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(white: 0.08))
-                    .frame(width: 60, height: 44)
-                Image(systemName: "play.fill")
-                    .font(.system(size: 16))
-                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(media.title)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    Text(media.type.rawValue)
-                    Text("·")
-                    Text(ByteCountFormatter.string(fromByteCount: media.fileSize, countStyle: .file))
+        Button { playingMedia = media } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color(white: 0.08))
+                        .frame(width: 60, height: 44)
+                    Image(systemName: media.type == .film ? "film" : "tv")
+                        .font(.system(size: 16))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
                 }
-                .font(.system(size: 12))
-                .foregroundColor(Color(white: 0.5))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(media.title)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(media.type.rawValue)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(Color(white: 0.5))
+                        Text("·")
+                            .foregroundColor(Color(white: 0.3))
+                        Text(ByteCountFormatter.string(fromByteCount: media.fileSize, countStyle: .file))
+                            .font(.system(size: 11))
+                            .foregroundColor(Color(white: 0.5))
+                    }
+                    Text(relativeDate(media.downloadDate))
+                        .font(.system(size: 10))
+                        .foregroundColor(Color(white: 0.3))
+                }
+
+                Spacer()
+
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 26))
+                    .foregroundColor(.white.opacity(0.6))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                playingMedia = media
+            } label: {
+                Label("Lire", systemImage: "play.fill")
             }
 
-            Spacer()
-
-            Button { downloadManager.deleteMedia(media) } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 16))
-                    .foregroundColor(Color(white: 0.3))
+            Button(role: .destructive) {
+                downloadManager.deleteMedia(media)
+            } label: {
+                Label("Supprimer", systemImage: "trash")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
-        .onTapGesture { playingMedia = media }
+    }
+
+    private func relativeDate(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "fr_FR")
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }

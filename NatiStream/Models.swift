@@ -75,3 +75,15 @@ struct TVDetails: Codable {
     let title: String
     let seasons: [TVSeason]?
 }
+
+enum Genre {
+    static let names: [Int: String] = [
+        28: "Action", 12: "Aventure", 16: "Animation", 35: "Comedie",
+        80: "Crime", 99: "Documentaire", 18: "Drame", 10751: "Famille",
+        14: "Fantaisie", 36: "Histoire", 27: "Horreur", 10402: "Musique",
+        9648: "Mystere", 10749: "Romance", 878: "Sci-Fi", 53: "Thriller",
+        10752: "Guerre", 37: "Western",
+        10759: "Action", 10762: "Enfants", 10765: "Sci-Fi & Fantasy",
+        10766: "Soap", 10768: "Guerre & Politique"
+    ]
+}

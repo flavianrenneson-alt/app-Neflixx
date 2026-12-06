@@ -48,6 +48,7 @@ struct ContentView: View {
                     Text(AppTab.downloads.title)
                 }
                 .tag(AppTab.downloads)
+                .badge(downloadManager.activeDownloads.count)
 
             ProfileView()
                 .tabItem {

@@ -104,6 +104,7 @@ struct MediaDetailView: View {
                     episode: media.isMovie ? nil : selectedEpisode,
                     hasNextEpisode: hasNextEpisode,
                     onNextEpisode: { advanceToNextEpisode() },
+                    onTryNextSource: sources.count > 1 ? { advanceToNextSource() } : nil,
                     onDismiss: { showPlayer = false }
                 )
                 .environmentObject(downloadManager)
@@ -179,26 +180,42 @@ struct MediaDetailView: View {
                 }
             }
 
-            if let wp = continueWatching.getProgress(tmdbId: media.tmdbId) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 0) {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Rectangle().fill(Color(white: 0.2))
-                                Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
-                                    .frame(width: geo.size.width * wp.progress)
+            if let genreIds = media.genreIds, !genreIds.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(genreIds.prefix(5), id: \.self) { gid in
+                            if let name = Genre.names[gid] {
+                                Text(name)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundColor(Color(white: 0.6))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color(white: 0.1))
+                                    .clipShape(Capsule())
                             }
                         }
-                        .frame(height: 3)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
                     }
+                }
+            }
+
+            if let wp = continueWatching.getProgress(tmdbId: media.tmdbId) {
+                VStack(alignment: .leading, spacing: 4) {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(Color(white: 0.2))
+                            Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                .frame(width: geo.size.width * wp.progress)
+                        }
+                    }
+                    .frame(height: 3)
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
+
                     HStack {
                         Text(wp.remainingText)
                             .font(.system(size: 11))
                             .foregroundColor(Color(white: 0.4))
                         if let epText = wp.episodeText {
-                            Text("·")
-                                .foregroundColor(Color(white: 0.3))
+                            Text("·").foregroundColor(Color(white: 0.3))
                             Text(epText)
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(Color(white: 0.5))
@@ -225,35 +242,44 @@ struct MediaDetailView: View {
             }
             .disabled(isLoadingSources)
 
-            Button { Task { await loadAndDownload() } } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.down.to.line").font(.system(size: 14))
-                    Text("Telecharger")
-                        .font(.system(size: 15, weight: .bold))
+            HStack(spacing: 8) {
+                Button { Task { await loadAndDownload() } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.down.to.line").font(.system(size: 13))
+                        Text("Telecharger")
+                            .font(.system(size: 14, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color(white: 0.15))
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
                 }
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(Color(white: 0.15))
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-            }
-            .disabled(isLoadingSources)
+                .disabled(isLoadingSources)
 
-            HStack(spacing: 20) {
-                actionButton(
-                    icon: watchlist.isInList(media.tmdbId) ? "checkmark" : "plus",
-                    label: "Ma liste"
-                ) {
+                Button {
                     watchlist.toggle(media)
                     haptic()
                     showToastMsg(watchlist.isInList(media.tmdbId) ? "Ajoute a Ma liste" : "Retire de Ma liste")
+                } label: {
+                    Image(systemName: watchlist.isInList(media.tmdbId) ? "checkmark" : "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 48, height: 44)
+                        .background(Color(white: 0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
                 }
+            }
 
+            HStack(spacing: 20) {
                 actionButton(icon: "hand.thumbsup", label: "J'aime") {
                     haptic()
                     showToastMsg("Note enregistree")
                 }
-
+                actionButton(icon: "hand.thumbsdown", label: "Pas pour moi") {
+                    haptic()
+                    showToastMsg("Note enregistree")
+                }
                 actionButton(icon: "square.and.arrow.up", label: "Partager") {
                     shareMedia()
                 }
@@ -524,19 +550,35 @@ struct MediaDetailView: View {
                 GridItem(.flexible(), spacing: 8)
             ], spacing: 8) {
                 ForEach(similarContent) { item in
-                    Button {
-                        similarMedia = item
-                    } label: {
+                    Button { similarMedia = item } label: {
                         VStack(spacing: 3) {
-                            AsyncImage(url: item.posterURL) { phase in
-                                if let image = phase.image {
-                                    image.resizable().aspectRatio(2/3, contentMode: .fill)
-                                } else {
-                                    ShimmerView()
+                            ZStack(alignment: .topTrailing) {
+                                AsyncImage(url: item.posterURL) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().aspectRatio(2/3, contentMode: .fill)
+                                    } else {
+                                        ShimmerView()
+                                    }
+                                }
+                                .aspectRatio(2/3, contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                                if let r = item.rating, r > 0 {
+                                    HStack(spacing: 2) {
+                                        Image(systemName: "star.fill")
+                                            .font(.system(size: 7))
+                                            .foregroundColor(Color(red: 0.9, green: 0.75, blue: 0.1))
+                                        Text(String(format: "%.1f", r))
+                                            .font(.system(size: 8, weight: .bold))
+                                            .foregroundColor(.white)
+                                    }
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 2)
+                                    .background(Color.black.opacity(0.7))
+                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                                    .padding(3)
                                 }
                             }
-                            .aspectRatio(2/3, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
 
                             Text(item.title)
                                 .font(.system(size: 10))
@@ -576,6 +618,18 @@ struct MediaDetailView: View {
         Task {
             try? await Task.sleep(nanoseconds: 500_000_000)
             await loadAndPlay()
+        }
+    }
+
+    private func advanceToNextSource() {
+        showPlayer = false
+        guard let currentIdx = selectedSourceIndex, currentIdx + 1 < sources.count else {
+            showToastMsg("Aucune autre source disponible")
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            selectedSourceIndex = currentIdx + 1
+            showPlayer = true
         }
     }
 

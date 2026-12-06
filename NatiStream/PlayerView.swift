@@ -11,6 +11,7 @@ struct PlayerView: View {
     var episode: Int?
     var hasNextEpisode: Bool = false
     var onNextEpisode: (() -> Void)?
+    var onTryNextSource: (() -> Void)?
     let onDismiss: () -> Void
     @EnvironmentObject var downloadManager: DownloadManager
     @State private var player: AVPlayer?
@@ -21,31 +22,34 @@ struct PlayerView: View {
     @State private var showNextEpisode = false
     @State private var secondsRemaining: Int = 0
     @State private var autoNextTimer: Timer?
+    @State private var loadingTimeoutTask: Task<Void, Never>?
+    @State private var autoFallbackTask: Task<Void, Never>?
+    @State private var autoFallbackCountdown: Int = 0
+    @State private var isTornDown = false
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
             if let player = player, errorMessage == nil {
-                VideoPlayerWrapper(player: player, onDismiss: {
-                    dismissPlayer()
-                })
-                .ignoresSafeArea()
+                VideoPlayerWrapper(player: player, onDismiss: { dismissPlayer() })
+                    .ignoresSafeArea()
             }
 
             if isLoading && errorMessage == nil {
                 VStack(spacing: 12) {
-                    ProgressView()
-                        .tint(.white)
-                        .scaleEffect(1.5)
-                    Text("Chargement...")
+                    ProgressView().tint(.white).scaleEffect(1.5)
+                    Text("Chargement de la source...")
                         .font(.system(size: 14))
                         .foregroundColor(Color(white: 0.5))
+                    Text(videoURL.host ?? "")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(white: 0.25))
                 }
             }
 
             if let error = errorMessage {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 40))
                         .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
@@ -53,20 +57,46 @@ struct PlayerView: View {
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.white)
                     Text(error)
-                        .font(.system(size: 14))
+                        .font(.system(size: 13))
                         .foregroundColor(Color(white: 0.5))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 40)
-                    Button {
-                        dismissPlayer()
-                    } label: {
-                        Text("Retour")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.black)
-                            .padding(.horizontal, 30)
-                            .padding(.vertical, 10)
-                            .background(Color.white)
+
+                    Button { retryCurrentSource() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.clockwise").font(.system(size: 13))
+                            Text("Reessayer")
+                        }
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 30)
+                        .padding(.vertical, 10)
+                        .background(Color.white)
+                        .clipShape(Capsule())
+                    }
+
+                    if onTryNextSource != nil {
+                        Button { tryNextSource() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "forward.fill").font(.system(size: 12))
+                                Text(autoFallbackCountdown > 0
+                                     ? "Source suivante (\(autoFallbackCountdown)s)"
+                                     : "Source suivante")
+                            }
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 8)
+                            .background(Color(white: 0.15))
                             .clipShape(Capsule())
+                        }
+                    }
+
+                    Button { dismissPlayer() } label: {
+                        Text("Retour")
+                            .font(.system(size: 14))
+                            .foregroundColor(Color(white: 0.4))
+                            .padding(.top, 4)
                     }
                 }
             }
@@ -76,12 +106,9 @@ struct PlayerView: View {
                     Spacer()
                     HStack {
                         Spacer()
-                        Button {
-                            goToNextEpisode()
-                        } label: {
+                        Button { goToNextEpisode() } label: {
                             HStack(spacing: 8) {
-                                Image(systemName: "forward.fill")
-                                    .font(.system(size: 14))
+                                Image(systemName: "forward.fill").font(.system(size: 14))
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text("Episode suivant")
                                         .font(.system(size: 14, weight: .bold))
@@ -111,6 +138,8 @@ struct PlayerView: View {
     }
 
     private func setupPlayer() {
+        isTornDown = false
+
         let audioSession = AVAudioSession.sharedInstance()
         try? audioSession.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
         try? audioSession.setActive(true)
@@ -125,30 +154,28 @@ struct PlayerView: View {
         avPlayer.allowsExternalPlayback = true
         avPlayer.preventsDisplaySleepDuringVideoPlayback = true
         avPlayer.automaticallyWaitsToMinimizeStalling = true
+        if #available(iOS 16.0, *) { avPlayer.defaultRate = 1.0 }
 
-        if #available(iOS 16.0, *) {
-            avPlayer.defaultRate = 1.0
-        }
-
-        statusObserver = item.observe(\.status, options: [.new]) { [self] playerItem, _ in
+        statusObserver = item.observe(\.status, options: [.new]) { playerItem, _ in
             DispatchQueue.main.async {
                 switch playerItem.status {
                 case .readyToPlay:
                     self.isLoading = false
+                    self.loadingTimeoutTask?.cancel()
                 case .failed:
                     let desc = playerItem.error?.localizedDescription ?? "Source indisponible"
                     self.errorMessage = desc
                     self.isLoading = false
-                default:
-                    break
+                    self.loadingTimeoutTask?.cancel()
+                    self.scheduleAutoFallback()
+                default: break
                 }
             }
         }
 
         NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
-            object: item,
-            queue: .main
+            object: item, queue: .main
         ) { _ in
             if self.hasNextEpisode {
                 self.goToNextEpisode()
@@ -159,23 +186,22 @@ struct PlayerView: View {
 
         NotificationCenter.default.addObserver(
             forName: .AVPlayerItemFailedToPlayToEndTime,
-            object: item,
-            queue: .main
+            object: item, queue: .main
         ) { _ in
             if self.errorMessage == nil {
-                self.errorMessage = "La lecture a echoue"
+                self.errorMessage = "La lecture a echoue en cours de visionnage"
+                self.scheduleAutoFallback()
             }
         }
 
         if let media = media, let wp = ContinueWatchingManager.shared.getProgress(tmdbId: media.tmdbId) {
             if season == wp.season && episode == wp.episode && wp.currentTime > 5 {
-                let seekTime = CMTime(seconds: wp.currentTime, preferredTimescale: 600)
-                avPlayer.seek(to: seekTime)
+                avPlayer.seek(to: CMTime(seconds: wp.currentTime, preferredTimescale: 600))
             }
         }
 
         let interval = CMTime(seconds: 2, preferredTimescale: 600)
-        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [self] time in
+        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
             guard let media = self.media,
                   let sourceURL = self.sourceURL,
                   let duration = avPlayer.currentItem?.duration,
@@ -197,15 +223,58 @@ struct PlayerView: View {
             if self.hasNextEpisode && remaining <= 30 && remaining > 0 {
                 self.secondsRemaining = Int(remaining)
                 if !self.showNextEpisode {
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        self.showNextEpisode = true
-                    }
+                    withAnimation(.easeInOut(duration: 0.3)) { self.showNextEpisode = true }
                 }
+            }
+        }
+
+        loadingTimeoutTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            guard !Task.isCancelled else { return }
+            if isLoading && errorMessage == nil {
+                errorMessage = "La source ne repond pas"
+                isLoading = false
+                scheduleAutoFallback()
             }
         }
 
         self.player = avPlayer
         avPlayer.play()
+    }
+
+    private func retryCurrentSource() {
+        autoFallbackTask?.cancel()
+        autoFallbackCountdown = 0
+        teardownPlayer()
+        errorMessage = nil
+        isLoading = true
+        showNextEpisode = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            self.setupPlayer()
+        }
+    }
+
+    private func tryNextSource() {
+        autoFallbackTask?.cancel()
+        autoFallbackCountdown = 0
+        saveProgressNow()
+        teardownPlayer()
+        onTryNextSource?()
+    }
+
+    private func scheduleAutoFallback() {
+        guard onTryNextSource != nil else { return }
+        autoFallbackCountdown = 5
+        autoFallbackTask = Task { @MainActor in
+            for i in stride(from: 5, through: 1, by: -1) {
+                guard !Task.isCancelled else { return }
+                autoFallbackCountdown = i
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            autoFallbackCountdown = 0
+            tryNextSource()
+        }
     }
 
     private func goToNextEpisode() {
@@ -274,6 +343,12 @@ struct PlayerView: View {
     }
 
     private func teardownPlayer() {
+        guard !isTornDown else { return }
+        isTornDown = true
+        loadingTimeoutTask?.cancel()
+        loadingTimeoutTask = nil
+        autoFallbackTask?.cancel()
+        autoFallbackTask = nil
         autoNextTimer?.invalidate()
         autoNextTimer = nil
         statusObserver?.invalidate()
