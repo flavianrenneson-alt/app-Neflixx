@@ -93,9 +93,9 @@ struct MediaDetailView: View {
             await loadSimilar()
         }
         .fullScreenCover(isPresented: $showPlayer) {
-            if let idx = selectedSourceIndex, idx < sources.count,
-               let rawURL = sources[idx].url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sources[idx].url,
-               let url = URL(string: sources[idx].url) ?? URL(string: rawURL) {
+            if let idx = selectedSourceIndex, idx < sources.count {
+                let rawURL = sources[idx].url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sources[idx].url
+                if let url = URL(string: sources[idx].url) ?? URL(string: rawURL) {
                 PlayerView(
                     videoURL: url,
                     title: playerTitle,
@@ -109,26 +109,11 @@ struct MediaDetailView: View {
                     onDismiss: { showPlayer = false }
                 )
                 .environmentObject(downloadManager)
-            } else {
-                VStack(spacing: 14) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 40))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
-                    Text("Source invalide")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white)
-                    Button { showPlayer = false } label: {
-                        Text("Retour")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.black)
-                            .padding(.horizontal, 30)
-                            .padding(.vertical, 10)
-                            .background(Color.white)
-                            .clipShape(Capsule())
-                    }
+                } else {
+                    sourceInvalidView
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.black)
+            } else {
+                sourceInvalidView
             }
         }
         .sheet(item: $similarMedia) { item in
@@ -628,6 +613,28 @@ struct MediaDetailView: View {
                 }
             }
         }
+    }
+
+    private var sourceInvalidView: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 40))
+                .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+            Text("Source invalide")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundColor(.white)
+            Button { showPlayer = false } label: {
+                Text("Retour")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 30)
+                    .padding(.vertical, 10)
+                    .background(Color.white)
+                    .clipShape(Capsule())
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black)
     }
 
     private func advanceToNextEpisode() {
