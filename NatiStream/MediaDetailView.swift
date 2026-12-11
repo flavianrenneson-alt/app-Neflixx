@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MediaDetailView: View {
-    let media: NatiMedia
+    let media: MetaMedia
     @EnvironmentObject var downloadManager: DownloadManager
     @Environment(\.dismiss) private var dismiss
     @State private var isLoadingSources = false
@@ -15,16 +15,16 @@ struct MediaDetailView: View {
     @State private var selectedEpisode = 1
     @State private var seasons: [TVSeason] = []
     @State private var isLoadingSeasons = false
-    @State private var similarContent: [NatiMedia] = []
+    @State private var similarContent: [MetaMedia] = []
     @State private var isLoadingSimilar = false
-    @State private var similarMedia: NatiMedia?
+    @State private var similarMedia: MetaMedia?
     @StateObject private var watchlist = WatchlistManager.shared
     @StateObject private var continueWatching = ContinueWatchingManager.shared
 
     private var hasNextEpisode: Bool {
         guard !media.isMovie else { return false }
         if selectedEpisode < currentEpisodeCount { return true }
-        if let nextSeason = seasons.first(where: { $0.number == selectedSeason + 1 }), nextSeason.episodeCount > 0 {
+        if let nextSeason = seasons.first(where: { $0.seasonNumber == selectedSeason + 1 }), nextSeason.episodeCount > 0 {
             return true
         }
         return false
@@ -181,7 +181,7 @@ struct MediaDetailView: View {
                         .foregroundColor(.white)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .background(Color(red: 0.3, green: 0.6, blue: 1.0))
                         .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
             }
@@ -209,7 +209,7 @@ struct MediaDetailView: View {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Rectangle().fill(Color(white: 0.2))
-                            Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                            Rectangle().fill(Color(red: 0.3, green: 0.6, blue: 1.0))
                                 .frame(width: geo.size.width * wp.progress)
                         }
                     }
@@ -348,7 +348,7 @@ struct MediaDetailView: View {
     }
 
     private var currentEpisodeCount: Int {
-        seasons.first(where: { $0.number == selectedSeason })?.episodeCount ?? 1
+        seasons.first(where: { $0.seasonNumber == selectedSeason })?.episodeCount ?? 1
     }
 
     private var seasonEpisodePicker: some View {
@@ -370,24 +370,24 @@ struct MediaDetailView: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(seasons, id: \.number) { season in
+                        ForEach(seasons, id: \.seasonNumber) { season in
                             Button {
-                                selectedSeason = season.number
+                                selectedSeason = season.seasonNumber
                                 selectedEpisode = 1
                                 sources = []
                                 errorMessage = nil
                             } label: {
                                 VStack(spacing: 2) {
-                                    Text("S\(season.number)")
-                                        .font(.system(size: 13, weight: selectedSeason == season.number ? .bold : .medium))
+                                    Text("S\(season.seasonNumber)")
+                                        .font(.system(size: 13, weight: selectedSeason == season.seasonNumber ? .bold : .medium))
                                     Text("\(season.episodeCount) ep")
                                         .font(.system(size: 9))
-                                        .foregroundColor(selectedSeason == season.number ? .black.opacity(0.6) : Color(white: 0.4))
+                                        .foregroundColor(selectedSeason == season.seasonNumber ? .black.opacity(0.6) : Color(white: 0.4))
                                 }
-                                .foregroundColor(selectedSeason == season.number ? .black : .white)
+                                .foregroundColor(selectedSeason == season.seasonNumber ? .black : .white)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 7)
-                                .background(selectedSeason == season.number ? Color.white : Color(white: 0.1))
+                                .background(selectedSeason == season.seasonNumber ? Color.white : Color(white: 0.1))
                                 .clipShape(Capsule())
                             }
                         }
@@ -448,7 +448,7 @@ struct MediaDetailView: View {
                                         GeometryReader { geo in
                                             ZStack(alignment: .leading) {
                                                 Rectangle().fill(Color(white: 0.2))
-                                                Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                                Rectangle().fill(Color(red: 0.3, green: 0.6, blue: 1.0))
                                                     .frame(width: geo.size.width * wp.progress)
                                             }
                                         }
@@ -462,7 +462,7 @@ struct MediaDetailView: View {
                                 if selectedEpisode == ep {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.system(size: 18))
-                                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                        .foregroundColor(Color(red: 0.3, green: 0.6, blue: 1.0))
                                 }
                             }
                             .padding(.vertical, 8)
@@ -479,7 +479,8 @@ struct MediaDetailView: View {
     }
 
     private var sourcePicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let metaBlue = Color(red: 0.3, green: 0.6, blue: 1.0)
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Sources disponibles")
                     .font(.system(size: 14, weight: .semibold))
@@ -499,33 +500,23 @@ struct MediaDetailView: View {
                         HStack(spacing: 10) {
                             Image(systemName: "play.circle.fill")
                                 .font(.system(size: 22))
-                                .foregroundColor(index == 0 ? Color(red: 0.9, green: 0.04, blue: 0.05) : Color(white: 0.5))
+                                .foregroundColor(index == 0 ? metaBlue : Color(white: 0.5))
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(source.host.isEmpty ? (source.title.isEmpty ? "Source \(index + 1)" : source.title) : source.host)
+                                Text("Metaflix Direct")
                                     .font(.system(size: 14, weight: .medium))
                                     .foregroundColor(.white)
                                 HStack(spacing: 6) {
-                                    if !source.quality.isEmpty {
-                                        let is4K = source.quality.uppercased().contains("4K") || source.quality.contains("2160")
-                                        let is1080 = source.quality.contains("1080")
-                                        Text(source.quality)
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .foregroundColor(is4K ? .black : .white)
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 1)
-                                            .background(
-                                                is4K ? Color(red: 1, green: 0.84, blue: 0) :
-                                                is1080 ? Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.5) :
-                                                Color(white: 0.15)
-                                            )
-                                            .clipShape(RoundedRectangle(cornerRadius: 3))
-                                    }
-                                    if !source.language.isEmpty {
-                                        Text(source.language.uppercased())
-                                            .font(.system(size: 10, weight: .medium))
-                                            .foregroundColor(Color(white: 0.5))
-                                    }
+                                    Text(source.quality)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(metaBlue.opacity(0.5))
+                                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                                    Text(source.language.uppercased())
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundColor(Color(white: 0.5))
                                 }
                             }
 
@@ -537,7 +528,7 @@ struct MediaDetailView: View {
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
-                                    .background(Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.8))
+                                    .background(metaBlue.opacity(0.8))
                                     .clipShape(Capsule())
                             }
                         }
@@ -550,7 +541,7 @@ struct MediaDetailView: View {
                             let dlTitle = media.isMovie ? media.title : "\(media.title) S\(selectedSeason)E\(selectedEpisode)"
                             downloadManager.startDownload(url: url, title: dlTitle, type: type)
                             haptic()
-                            showToastMsg("Telechargement lance (\(source.host.isEmpty ? "Source \(index + 1)" : source.host))")
+                            showToastMsg("Telechargement lance")
                         }
                     } label: {
                         Image(systemName: "arrow.down.to.line")
@@ -625,7 +616,7 @@ struct MediaDetailView: View {
     private func restoreEpisodeFromProgress() {
         if let wp = continueWatching.getProgress(tmdbId: media.tmdbId) {
             if let s = wp.season, let e = wp.episode {
-                if seasons.contains(where: { $0.number == s }) {
+                if seasons.contains(where: { $0.seasonNumber == s }) {
                     selectedSeason = s
                     selectedEpisode = e
                 }
@@ -637,7 +628,7 @@ struct MediaDetailView: View {
         VStack(spacing: 14) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 40))
-                .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                .foregroundColor(Color(red: 0.3, green: 0.6, blue: 1.0))
             Text("Source invalide")
                 .font(.system(size: 18, weight: .bold))
                 .foregroundColor(.white)
@@ -661,8 +652,8 @@ struct MediaDetailView: View {
         let prevEpisode = selectedEpisode
         if selectedEpisode < currentEpisodeCount {
             selectedEpisode += 1
-        } else if let nextSeason = seasons.first(where: { $0.number == selectedSeason + 1 }) {
-            selectedSeason = nextSeason.number
+        } else if let nextSeason = seasons.first(where: { $0.seasonNumber == selectedSeason + 1 }) {
+            selectedSeason = nextSeason.seasonNumber
             selectedEpisode = 1
         } else {
             return
@@ -704,33 +695,17 @@ struct MediaDetailView: View {
         let season = media.isMovie ? nil : selectedSeason
         let episode = media.isMovie ? nil : selectedEpisode
 
-        async let natiTask = NatiAPI.shared.fetchVideoSources(
+        if let url = try? await MetaflixAPI.shared.fetchStreamURL(
             tmdbId: media.tmdbId, type: type,
             season: season, episode: episode
-        )
-        async let metaflixTask = MetaflixAPI.shared.fetchStreamURL(
-            tmdbId: media.tmdbId, type: type,
-            season: season, episode: episode
-        )
-
-        let natiSources = (try? await natiTask) ?? []
-        let metaflixURL = try? await metaflixTask
-
-        var allSources: [VideoSource] = []
-        if let url = metaflixURL {
-            allSources.append(VideoSource(
-                url: url.absoluteString, type: "mp4",
-                host: "Metaflix", title: "Metaflix Direct",
-                quality: "HD", language: "Multi"
-            ))
-        }
-        for s in natiSources {
-            if !allSources.contains(where: { $0.url == s.url }) {
-                allSources.append(s)
-            }
+        ) {
+            sources = [VideoSource(
+                url: url.absoluteString,
+                quality: "HD",
+                language: "Multi"
+            )]
         }
 
-        sources = allSources
         if sources.isEmpty {
             errorMessage = "Aucune source disponible"
         }
@@ -758,7 +733,7 @@ struct MediaDetailView: View {
     }
 
     private func shareMedia() {
-        let text = "Regarde \"\(media.title)\" sur NatiStream !"
+        let text = "Regarde \"\(media.title)\" sur Metaflix !"
         let av = UIActivityViewController(activityItems: [text], applicationActivities: nil)
         if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
            let root = scene.windows.first?.rootViewController {
@@ -769,16 +744,19 @@ struct MediaDetailView: View {
     private func loadTVDetails() async {
         guard seasons.isEmpty else { return }
         isLoadingSeasons = true
-        if let details = try? await NatiAPI.shared.fetchTVDetails(tmdbId: media.tmdbId) {
-            if let s = details.seasons, !s.isEmpty {
-                seasons = s.filter { $0.number > 0 }
+        if let detail = try? await MetaflixAPI.shared.fetchDetail(tmdbId: media.tmdbId, type: "tv") {
+            if let s = detail.seasons, !s.isEmpty {
+                seasons = s.filter { $0.seasonNumber > 0 }
                 if let first = seasons.first {
-                    selectedSeason = first.number
+                    selectedSeason = first.seasonNumber
                 }
+            }
+            if let sim = detail.similar {
+                similarContent = sim.map { $0.toMetaMedia() }
             }
         }
         if seasons.isEmpty {
-            seasons = [TVSeason(number: 1, name: nil, episodeCount: 12, year: nil)]
+            seasons = [TVSeason(seasonNumber: 1, name: nil, episodeCount: 12, posterPath: nil)]
         }
         isLoadingSeasons = false
     }
@@ -786,8 +764,10 @@ struct MediaDetailView: View {
     private func loadSimilar() async {
         guard similarContent.isEmpty else { return }
         isLoadingSimilar = true
-        if let items = try? await NatiAPI.shared.fetchSimilar(tmdbId: media.tmdbId, type: media.isMovie ? "movie" : "tv") {
-            similarContent = items
+        if let detail = try? await MetaflixAPI.shared.fetchDetail(tmdbId: media.tmdbId, type: media.isMovie ? "movie" : "tv") {
+            if let sim = detail.similar {
+                similarContent = sim.map { $0.toMetaMedia() }
+            }
         }
         isLoadingSimilar = false
     }

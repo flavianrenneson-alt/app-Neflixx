@@ -1,4 +1,4 @@
-name: Build NatiStream IPA
+name: Build Metaflix IPA
 
 on:
   push:
@@ -48,12 +48,12 @@ jobs:
           echo "Found app at: $APP_PATH"
           mkdir -p Payload
           cp -r "$APP_PATH" Payload/
-          zip -r NatiStream.ipa Payload
-          ls -lh NatiStream.ipa
+          zip -r Metaflix.ipa Payload
+          ls -lh Metaflix.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: NatiStream-IPA
-          path: NatiStream.ipa
+          name: Metaflix-IPA
+          path: Metaflix.ipa
           retention-days: 90

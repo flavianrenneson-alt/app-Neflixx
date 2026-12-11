@@ -5,7 +5,7 @@ import AVFoundation
 struct PlayerView: View {
     let videoURL: URL
     let title: String
-    var media: NatiMedia?
+    var media: MetaMedia?
     var sourceURL: String?
     var season: Int?
     var episode: Int?
@@ -34,7 +34,7 @@ struct PlayerView: View {
             Color.black.ignoresSafeArea()
 
             if let player = player, errorMessage == nil {
-                VideoPlayerWrapper(player: player, onDismiss: { dismissPlayer() })
+                VideoPlayerWrapper(player: player, onDismiss: { dismissPlayer() }, hasNextEpisode: hasNextEpisode, onNextEpisode: hasNextEpisode ? { goToNextEpisode() } : nil)
                     .ignoresSafeArea()
             }
 
@@ -54,7 +54,7 @@ struct PlayerView: View {
                 VStack(spacing: 14) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 40))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(Color(red: 0.3, green: 0.6, blue: 1.0))
                     Text("Lecture impossible")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.white)
@@ -350,7 +350,7 @@ struct PlayerView: View {
         } else if host.contains("finepulfe") {
             referer = "https://finepulfe.xyz/"
         } else if host.contains("vmget") || host.contains("vgetx") {
-            referer = "https://natistream.fr/"
+            referer = "https://metaflix.fr/"
         } else if host.contains("goliath") {
             referer = "https://metaflix.fr/"
         } else if !host.isEmpty {
@@ -362,7 +362,7 @@ struct PlayerView: View {
                 referer = "https://\(host)/"
             }
         } else {
-            referer = "https://natistream.fr/"
+            referer = "https://metaflix.fr/"
         }
 
         let origin = String(referer.dropLast())
@@ -422,9 +422,11 @@ struct PlayerView: View {
 struct VideoPlayerWrapper: UIViewControllerRepresentable {
     let player: AVPlayer
     let onDismiss: () -> Void
+    var hasNextEpisode: Bool = false
+    var onNextEpisode: (() -> Void)?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onDismiss: onDismiss)
+        Coordinator(onDismiss: onDismiss, onNextEpisode: onNextEpisode)
     }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
@@ -446,14 +448,49 @@ struct VideoPlayerWrapper: UIViewControllerRepresentable {
             ]
         }
 
+        if hasNextEpisode {
+            let btn = UIButton(type: .system)
+            let config = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
+            btn.setImage(UIImage(systemName: "forward.end.fill", withConfiguration: config), for: .normal)
+            btn.setTitle(" Ep. suivant", for: .normal)
+            btn.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+            btn.tintColor = .white
+            btn.backgroundColor = UIColor(white: 0.15, alpha: 0.9)
+            btn.layer.cornerRadius = 8
+            btn.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+            btn.addTarget(context.coordinator, action: #selector(Coordinator.nextEpisodeTapped), for: .touchUpInside)
+            btn.translatesAutoresizingMaskIntoConstraints = false
+
+            vc.contentOverlayView?.addSubview(btn)
+            if let overlay = vc.contentOverlayView {
+                NSLayoutConstraint.activate([
+                    btn.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -20),
+                    btn.bottomAnchor.constraint(equalTo: overlay.safeAreaLayoutGuide.bottomAnchor, constant: -60)
+                ])
+            }
+            context.coordinator.nextEpisodeButton = btn
+        }
+
         return vc
     }
 
-    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
+    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
+        context.coordinator.nextEpisodeButton?.isHidden = !hasNextEpisode
+    }
 
     class Coordinator: NSObject, AVPlayerViewControllerDelegate {
         let onDismiss: () -> Void
-        init(onDismiss: @escaping () -> Void) { self.onDismiss = onDismiss }
+        var onNextEpisode: (() -> Void)?
+        var nextEpisodeButton: UIButton?
+
+        init(onDismiss: @escaping () -> Void, onNextEpisode: (() -> Void)?) {
+            self.onDismiss = onDismiss
+            self.onNextEpisode = onNextEpisode
+        }
+
+        @objc func nextEpisodeTapped() {
+            onNextEpisode?()
+        }
 
         func playerViewController(_ playerViewController: AVPlayerViewController, willEndFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator) {
             onDismiss()

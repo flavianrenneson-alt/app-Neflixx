@@ -1,5 +1,7 @@
 import SwiftUI
 
+private let metaBlue = Color(red: 0.3, green: 0.6, blue: 1.0)
+
 struct ShimmerView: View {
     @State private var phase: CGFloat = -1
 
@@ -27,25 +29,17 @@ struct ShimmerView: View {
 }
 
 struct HomeView: View {
-    @State private var trendingMovies: [NatiMedia] = []
-    @State private var trendingSeries: [NatiMedia] = []
-    @State private var animes: [NatiMedia] = []
-    @State private var actionMovies: [NatiMedia] = []
-    @State private var comedyMovies: [NatiMedia] = []
-    @State private var horrorMovies: [NatiMedia] = []
-    @State private var sciFiMovies: [NatiMedia] = []
-    @State private var dramaMovies: [NatiMedia] = []
-    @State private var romanceMovies: [NatiMedia] = []
-    @State private var docMovies: [NatiMedia] = []
-    @State private var metaflixFeatured: [NatiMedia] = []
-    @State private var metaflixNewEpisodes: [MetaflixNewEpisode] = []
-    @AppStorage("metaflix_enabled") private var metaflixEnabled = true
+    @State private var homeSections: [HomeSection] = []
+    @State private var featuredMovies: [MetaMedia] = []
+    @State private var featuredTV: [MetaMedia] = []
+    @State private var catalogMovies: [MetaMedia] = []
+    @State private var catalogSeries: [MetaMedia] = []
+    @State private var newEpisodes: [NewEpisode] = []
+    @State private var sagas: [Saga] = []
     @State private var selectedCategory = "movie"
     @State private var isLoading = true
-    @State private var selectedMedia: NatiMedia?
     @State private var loadError = false
-    @State private var showRandomPick = false
-    @State private var randomMedia: NatiMedia?
+    @State private var selectedMedia: MetaMedia?
     @State private var heroIndex = 0
     @State private var heroTimer: Timer?
     @State private var showToast = false
@@ -63,7 +57,7 @@ struct HomeView: View {
 
                 if isLoading {
                     shimmerHome
-                } else if loadError && trendingMovies.isEmpty {
+                } else if loadError && catalogMovies.isEmpty {
                     errorView
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
@@ -103,7 +97,7 @@ struct HomeView: View {
             .onAppear { startHeroTimer() }
             .onDisappear { heroTimer?.invalidate() }
             .onReceive(NotificationCenter.default.publisher(for: .openMedia)) { notif in
-                if let media = notif.object as? NatiMedia {
+                if let media = notif.object as? MetaMedia {
                     selectedMedia = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                         selectedMedia = media
@@ -119,39 +113,16 @@ struct HomeView: View {
         }
     }
 
-    private func startHeroTimer() {
-        heroTimer?.invalidate()
-        heroTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { _ in
-            let count = min(currentList.count, 5)
-            guard count > 1 else { return }
-            withAnimation(.easeInOut(duration: 0.5)) {
-                heroIndex = (heroIndex + 1) % count
-            }
-        }
-    }
+    // MARK: - Header
 
     private var header: some View {
         HStack {
-            HStack(spacing: 4) {
-                HStack(spacing: 0) {
-                    Text("NATI")
-                        .font(.system(size: 22, weight: .black))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
-                    Text("STREAM")
-                        .font(.system(size: 22, weight: .light))
-                        .foregroundColor(.white.opacity(0.9))
-                }
-                if metaflixEnabled {
-                    Text("× METAFLIX")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(Color(red: 0.3, green: 0.6, blue: 1.0))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color(red: 0.3, green: 0.6, blue: 1.0).opacity(0.15))
-                        .clipShape(Capsule())
-                }
-            }
+            Text("METAFLIX")
+                .font(.system(size: 24, weight: .black))
+                .foregroundColor(metaBlue)
+
             Spacer()
+
             Button { pickRandom() } label: {
                 Image(systemName: "shuffle")
                     .font(.system(size: 16, weight: .semibold))
@@ -160,11 +131,12 @@ struct HomeView: View {
                     .background(Color(white: 0.1))
                     .clipShape(Circle())
             }
+
             Circle()
-                .fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                .fill(metaBlue)
                 .frame(width: 26, height: 26)
                 .overlay(
-                    Text("N")
+                    Text("M")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(.white)
                 )
@@ -172,6 +144,8 @@ struct HomeView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }
+
+    // MARK: - Category Pills
 
     private var categoryPills: some View {
         HStack(spacing: 8) {
@@ -197,15 +171,25 @@ struct HomeView: View {
         .padding(.bottom, 6)
     }
 
+    // MARK: - Hero
+
+    private var currentList: [MetaMedia] {
+        switch selectedCategory {
+        case "tv": return catalogSeries
+        case "anime": return catalogMovies.filter { $0.genreIds?.contains(16) == true }
+        default: return catalogMovies
+        }
+    }
+
     @ViewBuilder
     private var heroSection: some View {
-        let items = currentList
+        let items = heroItems
         let safeIndex = items.isEmpty ? 0 : min(heroIndex, items.count - 1)
         if !items.isEmpty {
             let featured = items[safeIndex]
             Button { selectedMedia = featured } label: {
                 ZStack(alignment: .bottomLeading) {
-                    AsyncImage(url: featured.backdropURL) { phase in
+                    AsyncImage(url: featured.backdropURL ?? featured.posterURL) { phase in
                         if let image = phase.image {
                             image.resizable().aspectRatio(16/9, contentMode: .fit)
                         } else {
@@ -284,7 +268,7 @@ struct HomeView: View {
                 HStack(spacing: 5) {
                     ForEach(0..<min(items.count, 5), id: \.self) { idx in
                         Circle()
-                            .fill(idx == safeIndex ? Color.white : Color(white: 0.3))
+                            .fill(idx == safeIndex ? metaBlue : Color(white: 0.3))
                             .frame(width: 6, height: 6)
                     }
                 }
@@ -294,13 +278,14 @@ struct HomeView: View {
         }
     }
 
-    private var currentList: [NatiMedia] {
-        switch selectedCategory {
-        case "tv": return trendingSeries
-        case "anime": return animes
-        default: return trendingMovies
+    private var heroItems: [MetaMedia] {
+        if !homeSections.isEmpty, let hero = homeSections.first(where: { $0.key == "hero" }) {
+            return Array(hero.items.prefix(5))
         }
+        return Array(currentList.prefix(5))
     }
+
+    // MARK: - Carousels
 
     private var allCarousels: some View {
         VStack(spacing: 20) {
@@ -312,56 +297,33 @@ struct HomeView: View {
                 carousel(title: "Ma liste", items: watchlist.mediaList())
             }
 
-            if metaflixEnabled && !metaflixFeatured.isEmpty {
-                metaflixCarousel
+            if !featuredMovies.isEmpty || !featuredTV.isEmpty {
+                featuredCarousel
             }
 
-            switch selectedCategory {
-            case "tv":
-                top10Carousel(title: "Top 10 Series", items: Array(trendingSeries.prefix(10)))
-                carousel(title: "Series du moment", items: trendingSeries)
-                carousel(title: "Aussi en films", items: trendingMovies)
-            case "anime":
-                top10Carousel(title: "Top 10 Animes", items: Array(animes.prefix(10)))
-                carousel(title: "Animes populaires", items: animes)
-                carousel(title: "Films tendances", items: trendingMovies)
-            default:
-                top10Carousel(title: "Top 10 en France", items: Array(trendingMovies.prefix(10)))
-                carousel(title: "Tendances", items: trendingMovies)
-                if trendingMovies.count > 10 {
-                    carousel(title: "Nouveautes", items: Array(trendingMovies.suffix(from: min(10, trendingMovies.count)).shuffled().prefix(20)))
-                }
-                carousel(title: "Action", items: actionMovies)
-                carousel(title: "Comedie", items: comedyMovies)
-                carousel(title: "Horreur & Thriller", items: horrorMovies)
-                if !sciFiMovies.isEmpty {
-                    carousel(title: "Science-Fiction", items: sciFiMovies)
-                }
-                if !dramaMovies.isEmpty {
-                    carousel(title: "Drame", items: dramaMovies)
-                }
-                if !romanceMovies.isEmpty {
-                    carousel(title: "Romance", items: romanceMovies)
-                }
-                if !docMovies.isEmpty {
-                    carousel(title: "Documentaires", items: docMovies)
-                }
-                carousel(title: "Series", items: trendingSeries)
-                if !animes.isEmpty {
-                    carousel(title: "Animes", items: animes)
-                }
+            if !newEpisodes.isEmpty {
+                newEpisodesCarousel
             }
+
+            if !sagas.isEmpty {
+                sagasCarousel
+            }
+
+            categoryCarousels
         }
         .padding(.top, 14)
     }
 
-    private var metaflixCarousel: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    // MARK: - Featured Carousel
+
+    private var featuredCarousel: some View {
+        let items = selectedCategory == "tv" ? featuredTV : featuredMovies
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text("METAFLIX")
                     .font(.system(size: 12, weight: .heavy))
-                    .foregroundColor(Color(red: 0.3, green: 0.6, blue: 1.0))
-                Text("À la une")
+                    .foregroundColor(metaBlue)
+                Text("A la une")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundColor(.white)
             }
@@ -369,7 +331,7 @@ struct HomeView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 8) {
-                    ForEach(metaflixFeatured) { media in
+                    ForEach(items) { media in
                         Button { selectedMedia = media } label: {
                             ZStack(alignment: .bottomLeading) {
                                 AsyncImage(url: media.backdropURL ?? media.posterURL) { phase in
@@ -408,6 +370,150 @@ struct HomeView: View {
         }
     }
 
+    // MARK: - New Episodes Carousel
+
+    private var newEpisodesCarousel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("METAFLIX")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(metaBlue)
+                Text("Nouveaux episodes")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 10) {
+                    ForEach(newEpisodes) { ep in
+                        Button {
+                            let media = MetaMedia(
+                                tmdbId: ep.tmdbId, title: ep.title,
+                                type: "tv", poster: ep.posterPath, backdrop: nil,
+                                overview: nil, rating: nil, year: nil,
+                                releaseDate: nil, runtime: nil, seasonCount: nil,
+                                logoPath: nil, genreIds: nil
+                            )
+                            selectedMedia = media
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                AsyncImage(url: ep.posterURL) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().aspectRatio(2/3, contentMode: .fill)
+                                    } else {
+                                        ShimmerView()
+                                    }
+                                }
+                                .frame(width: 120, height: 180)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .overlay(alignment: .bottom) {
+                                    HStack {
+                                        if let s = ep.season, let eps = ep.episodes, let e = eps.first {
+                                            Text("S\(s)E\(e)")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundColor(.white)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(metaBlue)
+                                                .clipShape(Capsule())
+                                        }
+                                        Spacer()
+                                        if ep.newSeason == true {
+                                            Text("NEW")
+                                                .font(.system(size: 9, weight: .heavy))
+                                                .foregroundColor(.white)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 2)
+                                                .background(Color(red: 0.9, green: 0.3, blue: 0.1))
+                                                .clipShape(Capsule())
+                                        }
+                                    }
+                                    .padding(6)
+                                }
+
+                                Text(ep.title)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                                    .frame(width: 120, alignment: .leading)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    // MARK: - Sagas Carousel
+
+    private var sagasCarousel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("METAFLIX")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(metaBlue)
+                Text("Sagas")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 8) {
+                    ForEach(sagas) { saga in
+                        Button {
+                            if let first = saga.posters?.first {
+                                selectedMedia = MetaMedia(
+                                    tmdbId: first.id, title: first.title, type: "movie",
+                                    poster: first.posterPath, backdrop: saga.backdropPath,
+                                    overview: saga.overview, rating: nil, year: saga.firstYear,
+                                    releaseDate: nil, runtime: nil, seasonCount: nil,
+                                    logoPath: nil, genreIds: nil
+                                )
+                            }
+                        } label: {
+                            ZStack(alignment: .bottomLeading) {
+                                AsyncImage(url: saga.backdropURL ?? saga.posterURL) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().aspectRatio(16/9, contentMode: .fill)
+                                    } else {
+                                        ShimmerView()
+                                    }
+                                }
+                                .frame(width: 220, height: 124)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                                LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(saga.name)
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .lineLimit(1)
+                                    if let count = saga.count {
+                                        Text("\(count) films")
+                                            .font(.system(size: 9))
+                                            .foregroundColor(.white.opacity(0.6))
+                                    }
+                                }
+                                .padding(8)
+                            }
+                            .frame(width: 220, height: 124)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    // MARK: - Continue Watching
+
     private var continueWatchingCarousel: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Reprendre")
@@ -420,11 +526,12 @@ struct HomeView: View {
                     ForEach(continueWatching.items) { item in
                         ZStack(alignment: .topTrailing) {
                             Button {
-                                let media = NatiMedia(
-                                    tmdbId: item.tmdbId, title: item.title, originalTitle: nil,
-                                    year: nil, releaseDate: nil, overview: nil, rating: nil,
-                                    poster: item.poster, backdrop: item.backdrop,
-                                    type: item.type, genreIds: nil
+                                let media = MetaMedia(
+                                    tmdbId: item.tmdbId, title: item.title,
+                                    type: item.type, poster: item.poster, backdrop: item.backdrop,
+                                    overview: nil, rating: nil, year: nil,
+                                    releaseDate: nil, runtime: nil, seasonCount: nil,
+                                    logoPath: nil, genreIds: nil
                                 )
                                 selectedMedia = media
                             } label: {
@@ -449,7 +556,7 @@ struct HomeView: View {
                                     GeometryReader { geo in
                                         ZStack(alignment: .leading) {
                                             Rectangle().fill(Color(white: 0.2)).frame(height: 3)
-                                            Rectangle().fill(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                            Rectangle().fill(metaBlue)
                                                 .frame(width: geo.size.width * item.progress, height: 3)
                                         }
                                     }
@@ -471,7 +578,7 @@ struct HomeView: View {
                                                 .foregroundColor(Color(white: 0.2))
                                             Text(epText)
                                                 .font(.system(size: 10, weight: .semibold))
-                                                .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                                .foregroundColor(metaBlue)
                                         }
                                     }
                                 }
@@ -501,15 +608,52 @@ struct HomeView: View {
         }
     }
 
-    private func top10Carousel(title: String, items: [NatiMedia]) -> some View {
+    // MARK: - Category-Specific Carousels
+
+    @ViewBuilder
+    private var categoryCarousels: some View {
+        switch selectedCategory {
+        case "tv":
+            top10Carousel(title: "Top 10 Series", items: Array(catalogSeries.prefix(10)))
+            carousel(title: "Series du moment", items: catalogSeries)
+        case "anime":
+            let animeItems = catalogMovies.filter { $0.genreIds?.contains(16) == true } + catalogSeries.filter { $0.genreIds?.contains(16) == true }
+            if !animeItems.isEmpty {
+                top10Carousel(title: "Top 10 Animes", items: Array(animeItems.prefix(10)))
+                carousel(title: "Animes populaires", items: animeItems)
+            } else {
+                carousel(title: "Films", items: catalogMovies)
+                carousel(title: "Series", items: catalogSeries)
+            }
+        default:
+            top10Carousel(title: "Top 10 en France", items: Array(catalogMovies.prefix(10)))
+            carousel(title: "Tendances", items: catalogMovies)
+            if catalogMovies.count > 15 {
+                carousel(title: "Decouvrir", items: Array(catalogMovies.suffix(from: min(15, catalogMovies.count)).shuffled().prefix(20)))
+            }
+            if !catalogSeries.isEmpty {
+                carousel(title: "Series", items: catalogSeries)
+            }
+        }
+
+        for section in homeSections where section.key != "hero" {
+            if !section.items.isEmpty {
+                carousel(title: section.title, items: section.items)
+            }
+        }
+    }
+
+    // MARK: - Top 10 Carousel
+
+    private func top10Carousel(title: String, items: [MetaMedia]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text("TOP")
                     .font(.system(size: 12, weight: .heavy))
-                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                    .foregroundColor(metaBlue)
                 Text("10")
                     .font(.system(size: 14, weight: .heavy))
-                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                    .foregroundColor(metaBlue)
                 Text(title.replacingOccurrences(of: "Top 10 ", with: ""))
                     .font(.system(size: 15, weight: .bold))
                     .foregroundColor(.white)
@@ -526,7 +670,7 @@ struct HomeView: View {
                                     .foregroundStyle(
                                         LinearGradient(
                                             colors: index < 3
-                                                ? [Color(red: 0.9, green: 0.04, blue: 0.05), Color(red: 0.6, green: 0.02, blue: 0.03)]
+                                                ? [metaBlue, metaBlue.opacity(0.4)]
                                                 : [Color(white: 0.25), Color(white: 0.1)],
                                             startPoint: .top,
                                             endPoint: .bottom
@@ -554,7 +698,9 @@ struct HomeView: View {
         }
     }
 
-    private func carousel(title: String, items: [NatiMedia]) -> some View {
+    // MARK: - Standard Carousel
+
+    private func carousel(title: String, items: [MetaMedia]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.system(size: 15, weight: .bold))
@@ -572,7 +718,7 @@ struct HomeView: View {
         }
     }
 
-    private func posterCard(_ media: NatiMedia) -> some View {
+    private func posterCard(_ media: MetaMedia) -> some View {
         Button { selectedMedia = media } label: {
             ZStack(alignment: .topTrailing) {
                 AsyncImage(url: media.posterURL) { phase in
@@ -618,13 +764,10 @@ struct HomeView: View {
                     systemImage: watchlist.isInList(media.tmdbId) ? "minus.circle" : "plus.circle"
                 )
             }
-            Button {
-                showToastMessage("Ouvrez le titre pour telecharger")
-            } label: {
-                Label("Telecharger", systemImage: "arrow.down.to.line")
-            }
         }
     }
+
+    // MARK: - Shimmer & Error
 
     private var shimmerHome: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -638,11 +781,16 @@ struct HomeView: View {
                 VStack(spacing: 20) {
                     ForEach(0..<3, id: \.self) { _ in
                         VStack(alignment: .leading, spacing: 8) {
-                            ShimmerView().frame(width: 120, height: 14).clipShape(RoundedRectangle(cornerRadius: 4)).padding(.horizontal, 16)
+                            ShimmerView()
+                                .frame(width: 120, height: 14)
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .padding(.horizontal, 16)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {
                                     ForEach(0..<5, id: \.self) { _ in
-                                        ShimmerView().frame(width: 110, height: 165).clipShape(RoundedRectangle(cornerRadius: 6))
+                                        ShimmerView()
+                                            .frame(width: 110, height: 165)
+                                            .clipShape(RoundedRectangle(cornerRadius: 6))
                                     }
                                 }
                                 .padding(.horizontal, 16)
@@ -673,9 +821,22 @@ struct HomeView: View {
         }
     }
 
+    // MARK: - Timer & Helpers
+
+    private func startHeroTimer() {
+        heroTimer?.invalidate()
+        heroTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { _ in
+            let count = min(heroItems.count, 5)
+            guard count > 1 else { return }
+            withAnimation(.easeInOut(duration: 0.5)) {
+                heroIndex = (heroIndex + 1) % count
+            }
+        }
+    }
+
     private func pickRandom() {
         haptic(.medium)
-        let all = trendingMovies + trendingSeries + animes + actionMovies
+        let all = catalogMovies + catalogSeries
         guard !all.isEmpty else { return }
         selectedMedia = all.randomElement()
     }
@@ -692,72 +853,34 @@ struct HomeView: View {
         }
     }
 
-    private func mergeMedia(_ nati: [NatiMedia], _ metaflix: [NatiMedia]) -> [NatiMedia] {
-        var seen = Set<Int>()
-        var result: [NatiMedia] = []
-        for m in nati {
-            if seen.insert(m.tmdbId).inserted {
-                result.append(m)
-            }
-        }
-        for m in metaflix {
-            if seen.insert(m.tmdbId).inserted {
-                result.append(m)
-            }
-        }
-        return result
-    }
+    // MARK: - Data Loading
 
     private func loadContent() async {
-        isLoading = trendingMovies.isEmpty
+        isLoading = catalogMovies.isEmpty
         loadError = false
 
-        do {
-            async let movies = NatiAPI.shared.fetchTrending(type: "movie")
-            async let series = NatiAPI.shared.fetchTrending(type: "tv")
+        async let homeTask: [HomeSection]? = try? MetaflixAPI.shared.fetchHome()
+        async let featMoviesTask: [MetaMedia]? = try? MetaflixAPI.shared.fetchFeatured(kind: "movie")
+        async let featTVTask: [MetaMedia]? = try? MetaflixAPI.shared.fetchFeatured(kind: "tv")
+        async let moviesTask: CatalogResult? = try? MetaflixAPI.shared.fetchCatalog(kind: "movie", page: 1)
+        async let seriesTask: CatalogResult? = try? MetaflixAPI.shared.fetchCatalog(kind: "tv", page: 1)
+        async let episodesTask: [NewEpisode]? = try? MetaflixAPI.shared.fetchNewEpisodes()
+        async let sagasTask: CatalogSagaResult? = try? MetaflixAPI.shared.fetchSagas()
 
-            let (m, s) = try await (movies, series)
-            trendingMovies = m
-            trendingSeries = s
-        } catch {
+        let (home, featM, featT, movies, series, eps, sag) = await (
+            homeTask, featMoviesTask, featTVTask, moviesTask, seriesTask, episodesTask, sagasTask
+        )
+
+        if let h = home { homeSections = h }
+        if let fm = featM { featuredMovies = fm }
+        if let ft = featT { featuredTV = ft }
+        if let m = movies { catalogMovies = m.items }
+        if let s = series { catalogSeries = s.items }
+        if let e = eps { newEpisodes = e }
+        if let sg = sag { sagas = sg.items }
+
+        if catalogMovies.isEmpty && catalogSeries.isEmpty && homeSections.isEmpty {
             loadError = true
-        }
-
-        if metaflixEnabled {
-            Task {
-                if let featured = try? await MetaflixAPI.shared.fetchFeatured(kind: "movie") {
-                    metaflixFeatured = featured
-                }
-                if let mfMovies = try? await MetaflixAPI.shared.fetchCatalog(kind: "movie", page: 1) {
-                    trendingMovies = mergeMedia(trendingMovies, mfMovies.items)
-                }
-                if let mfSeries = try? await MetaflixAPI.shared.fetchCatalog(kind: "tv", page: 1) {
-                    trendingSeries = mergeMedia(trendingSeries, mfSeries.items)
-                }
-                if let episodes = try? await MetaflixAPI.shared.fetchNewEpisodes() {
-                    metaflixNewEpisodes = episodes
-                }
-            }
-        }
-
-        Task {
-            async let animesReq = NatiAPI.shared.fetchDiscover(type: "tv", genre: 16, lang: "ja")
-            async let actionReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 28)
-            async let comedyReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 35)
-            async let horrorReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 27)
-            async let sciFiReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 878)
-            async let dramaReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 18)
-            async let romanceReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 10749)
-            async let docReq = NatiAPI.shared.fetchDiscover(type: "movie", genre: 99)
-
-            if let a = try? await animesReq { animes = a.results }
-            if let act = try? await actionReq { actionMovies = act.results }
-            if let com = try? await comedyReq { comedyMovies = com.results }
-            if let hor = try? await horrorReq { horrorMovies = hor.results }
-            if let sf = try? await sciFiReq { sciFiMovies = sf.results }
-            if let dr = try? await dramaReq { dramaMovies = dr.results }
-            if let ro = try? await romanceReq { romanceMovies = ro.results }
-            if let doc = try? await docReq { docMovies = doc.results }
         }
 
         isLoading = false

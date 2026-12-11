@@ -3,12 +3,12 @@ import Foundation
 final class WatchHistoryManager: ObservableObject {
     static let shared = WatchHistoryManager()
     @Published var items: [WatchHistoryItem] = []
-    private let key = "nati_watch_history"
+    private let key = "meta_watch_history"
     private static let maxItems = 100
 
     private init() { load() }
 
-    func addEntry(media: NatiMedia, season: Int? = nil, episode: Int? = nil) {
+    func addEntry(media: MetaMedia, season: Int? = nil, episode: Int? = nil) {
         let entry = WatchHistoryItem(
             tmdbId: media.tmdbId,
             title: media.title,

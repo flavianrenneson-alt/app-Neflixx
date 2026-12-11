@@ -3,7 +3,7 @@ import Foundation
 final class WatchlistManager: ObservableObject {
     static let shared = WatchlistManager()
     @Published var items: [WatchlistItem] = []
-    private let key = "nati_watchlist"
+    private let key = "meta_watchlist"
 
     private init() { load() }
 
@@ -11,7 +11,7 @@ final class WatchlistManager: ObservableObject {
         items.contains { $0.tmdbId == tmdbId }
     }
 
-    func toggle(_ media: NatiMedia) {
+    func toggle(_ media: MetaMedia) {
         if let idx = items.firstIndex(where: { $0.tmdbId == media.tmdbId }) {
             items.remove(at: idx)
         } else {
@@ -27,19 +27,21 @@ final class WatchlistManager: ObservableObject {
         save()
     }
 
-    func mediaList() -> [NatiMedia] {
+    func mediaList() -> [MetaMedia] {
         items.map { item in
-            NatiMedia(
+            MetaMedia(
                 tmdbId: item.tmdbId,
                 title: item.title,
-                originalTitle: nil,
-                year: nil,
-                releaseDate: nil,
-                overview: nil,
-                rating: nil,
+                type: item.type,
                 poster: item.poster,
                 backdrop: nil,
-                type: item.type,
+                overview: nil,
+                rating: nil,
+                year: nil,
+                releaseDate: nil,
+                runtime: nil,
+                seasonCount: nil,
+                logoPath: nil,
                 genreIds: nil
             )
         }

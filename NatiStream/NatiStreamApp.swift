@@ -9,7 +9,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 @main
-struct NatiStreamApp: App {
+struct MetaflixApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var downloadManager = DownloadManager()
 

@@ -107,16 +107,13 @@ struct DownloadsView: View {
         }
     }
 
+    private let metaBlue = Color(red: 0.3, green: 0.6, blue: 1.0)
+
     private var headerBar: some View {
         HStack {
-            HStack(spacing: 0) {
-                Text("NATI")
-                    .font(.system(size: 20, weight: .black))
-                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
-                Text("STREAM")
-                    .font(.system(size: 20, weight: .light))
-                    .foregroundColor(.white.opacity(0.9))
-            }
+            Text("METAFLIX")
+                .font(.system(size: 20, weight: .black))
+                .foregroundColor(Color(red: 0.3, green: 0.6, blue: 1.0))
             Spacer()
 
             if !downloadManager.completedMedia.isEmpty {
@@ -191,7 +188,7 @@ struct DownloadsView: View {
                         RoundedRectangle(cornerRadius: 2)
                             .fill(
                                 pct > 0.8
-                                    ? Color(red: 0.9, green: 0.04, blue: 0.05)
+                                    ? Color(red: 0.3, green: 0.6, blue: 1.0)
                                     : Color(red: 0.27, green: 0.83, blue: 0.42)
                             )
                             .frame(width: max(2, geo.size.width * CGFloat(pct)))
@@ -251,7 +248,7 @@ struct DownloadsView: View {
                     .stroke(
                         dl.isPaused ? Color.orange :
                         dl.isConverting ? Color.blue :
-                        Color(red: 0.9, green: 0.04, blue: 0.05),
+                        Color(red: 0.3, green: 0.6, blue: 1.0),
                         style: StrokeStyle(lineWidth: 3, lineCap: .round)
                     )
                     .frame(width: 44, height: 44)
@@ -334,7 +331,7 @@ struct DownloadsView: View {
                         .frame(width: 60, height: 44)
                     Image(systemName: media.type == .film ? "film" : "tv")
                         .font(.system(size: 16))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(Color(red: 0.3, green: 0.6, blue: 1.0))
                 }
 
                 VStack(alignment: .leading, spacing: 4) {

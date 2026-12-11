@@ -1,13 +1,12 @@
 import SwiftUI
 
 enum AppTab: Int, CaseIterable {
-    case home, search, metaflix, downloads, profile
+    case home, search, downloads, profile
 
     var title: String {
         switch self {
         case .home: return "Accueil"
         case .search: return "Recherche"
-        case .metaflix: return "Metaflix"
         case .downloads: return "Downloads"
         case .profile: return "Profil"
         }
@@ -17,7 +16,6 @@ enum AppTab: Int, CaseIterable {
         switch self {
         case .home: return "house.fill"
         case .search: return "magnifyingglass"
-        case .metaflix: return "film.stack"
         case .downloads: return "arrow.down.circle.fill"
         case .profile: return "person.fill"
         }
@@ -44,13 +42,6 @@ struct ContentView: View {
                 }
                 .tag(AppTab.search)
 
-            MetaflixView()
-                .tabItem {
-                    Image(systemName: AppTab.metaflix.icon)
-                    Text(AppTab.metaflix.title)
-                }
-                .tag(AppTab.metaflix)
-
             DownloadsView()
                 .tabItem {
                     Image(systemName: AppTab.downloads.icon)
@@ -66,28 +57,28 @@ struct ContentView: View {
                 }
                 .tag(AppTab.profile)
         }
-        .tint(Color(red: 0.9, green: 0.04, blue: 0.05))
+        .tint(Color(red: 0.3, green: 0.6, blue: 1.0))
         .onAppear {
             let appearance = UITabBarAppearance()
             appearance.configureWithOpaqueBackground()
             appearance.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.06, alpha: 1)
             appearance.shadowColor = .clear
 
-            let normal = UITabBarItemAppearance()
-            normal.normal.iconColor = UIColor(white: 0.35, alpha: 1)
-            normal.normal.titleTextAttributes = [.foregroundColor: UIColor(white: 0.35, alpha: 1)]
-            normal.selected.iconColor = UIColor.white
-            normal.selected.titleTextAttributes = [.foregroundColor: UIColor.white]
+            let item = UITabBarItemAppearance()
+            item.normal.iconColor = UIColor(white: 0.35, alpha: 1)
+            item.normal.titleTextAttributes = [.foregroundColor: UIColor(white: 0.35, alpha: 1)]
+            item.selected.iconColor = .white
+            item.selected.titleTextAttributes = [.foregroundColor: UIColor.white]
 
-            appearance.stackedLayoutAppearance = normal
-            appearance.inlineLayoutAppearance = normal
-            appearance.compactInlineLayoutAppearance = normal
+            appearance.stackedLayoutAppearance = item
+            appearance.inlineLayoutAppearance = item
+            appearance.compactInlineLayoutAppearance = item
 
             UITabBar.appearance().standardAppearance = appearance
             UITabBar.appearance().scrollEdgeAppearance = appearance
         }
         .onReceive(NotificationCenter.default.publisher(for: .openMedia)) { notification in
-            if notification.object is NatiMedia {
+            if notification.object is MetaMedia {
                 selectedTab = .home
             }
         }

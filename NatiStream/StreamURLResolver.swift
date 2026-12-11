@@ -37,9 +37,6 @@ final class StreamURLResolver {
         if host.contains("goliath") || host.contains("metaflix") {
             headers["Referer"] = "https://metaflix.fr/"
             headers["Origin"] = "https://metaflix.fr"
-        } else if host.contains("natistream") {
-            headers["Referer"] = "https://natistream.fr/"
-            headers["Origin"] = "https://natistream.fr"
         }
         return headers
     }
@@ -84,8 +81,8 @@ final class StreamURLResolver {
         case adURL, notVideo
         var errorDescription: String? {
             switch self {
-            case .adURL: return "URL publicitaire bloquée"
-            case .notVideo: return "URL non-vidéo détectée"
+            case .adURL: return "URL publicitaire bloquee"
+            case .notVideo: return "URL non-video detectee"
             }
         }
     }

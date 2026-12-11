@@ -1,13 +1,15 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct NatiStreamExport: Codable {
+struct MetaflixExport: Codable {
     let version: String
     let exportDate: Date
     let continueWatching: [WatchProgress]
     let watchlist: [WatchlistItem]
     var watchHistory: [WatchHistoryItem]?
 }
+
+private let metaBlue = Color(red: 0.3, green: 0.6, blue: 1.0)
 
 struct ProfileView: View {
     @EnvironmentObject var downloadManager: DownloadManager
@@ -22,7 +24,6 @@ struct ProfileView: View {
     @AppStorage("auto_next_episode") private var autoNextEpisode = true
     @AppStorage("auto_next_delay") private var autoNextDelay = 30
     @AppStorage("data_saver") private var dataSaver = false
-    @AppStorage("metaflix_enabled") private var metaflixEnabled = true
     @State private var showClearAlert = false
     @State private var showClearWatchlistAlert = false
     @State private var showClearHistoryAlert = false
@@ -65,10 +66,12 @@ struct ProfileView: View {
             Button("Annuler", role: .cancel) {}
             Button("Vider", role: .destructive) {
                 for item in watchlist.items {
-                    let media = NatiMedia(
-                        tmdbId: item.tmdbId, title: item.title, originalTitle: nil,
-                        year: nil, releaseDate: nil, overview: nil, rating: nil,
-                        poster: item.poster, backdrop: nil, type: item.type, genreIds: nil
+                    let media = MetaMedia(
+                        tmdbId: item.tmdbId, title: item.title,
+                        type: item.type, poster: item.poster, backdrop: nil,
+                        overview: nil, rating: nil, year: nil,
+                        releaseDate: nil, runtime: nil, seasonCount: nil,
+                        logoPath: nil, genreIds: nil
                     )
                     watchlist.toggle(media)
                 }
@@ -110,19 +113,19 @@ struct ProfileView: View {
                 Circle()
                     .fill(
                         LinearGradient(
-                            colors: [Color(red: 0.9, green: 0.04, blue: 0.05), Color(red: 0.6, green: 0.02, blue: 0.03)],
+                            colors: [metaBlue, metaBlue.opacity(0.6)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
                     .frame(width: 90, height: 90)
-                Text("N")
+                Text("M")
                     .font(.system(size: 40, weight: .heavy))
                     .foregroundColor(.white)
             }
 
             HStack(spacing: 6) {
-                Text("NatiStream")
+                Text("Metaflix")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundColor(.white)
                 Text("VIP")
@@ -140,7 +143,7 @@ struct ProfileView: View {
                     .clipShape(Capsule())
             }
 
-            Text("Sans pub · Illimite · 4K · Multi-sources")
+            Text("Sans pub · Illimite · 4K · Streaming direct")
                 .font(.system(size: 12))
                 .foregroundColor(Color(white: 0.4))
         }
@@ -204,7 +207,7 @@ struct ProfileView: View {
             HStack(spacing: 14) {
                 Image(systemName: "film")
                     .font(.system(size: 17))
-                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                    .foregroundColor(metaBlue)
                     .frame(width: 28)
                 Text("Qualite max")
                     .font(.system(size: 16))
@@ -219,7 +222,7 @@ struct ProfileView: View {
                     HStack(spacing: 4) {
                         Text(maxQuality)
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                            .foregroundColor(metaBlue)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.system(size: 10))
                             .foregroundColor(Color(white: 0.4))
@@ -236,7 +239,7 @@ struct ProfileView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "timer")
                         .font(.system(size: 17))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(metaBlue)
                         .frame(width: 28)
                     Text("Delai avant la fin")
                         .font(.system(size: 16))
@@ -253,7 +256,7 @@ struct ProfileView: View {
                         HStack(spacing: 4) {
                             Text(delayLabel(autoNextDelay))
                                 .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                .foregroundColor(metaBlue)
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(.system(size: 10))
                                 .foregroundColor(Color(white: 0.4))
@@ -267,7 +270,7 @@ struct ProfileView: View {
             HStack(spacing: 14) {
                 Image(systemName: "captions.bubble")
                     .font(.system(size: 17))
-                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                    .foregroundColor(metaBlue)
                     .frame(width: 28)
                 Text("Sous-titres")
                     .font(.system(size: 16))
@@ -292,7 +295,6 @@ struct ProfileView: View {
             .padding(.vertical, 14)
 
             settingRow(icon: "airplayaudio", title: "AirPlay & PiP", detail: "Active", detailColor: Color(red: 0.27, green: 0.83, blue: 0.42))
-            settingRow(icon: "forward.end.fill", title: "Sources multiples", detail: "Auto-fallback", detailColor: Color(red: 0.27, green: 0.83, blue: 0.42))
         }
         .background(Color(white: 0.06))
         .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -305,7 +307,6 @@ struct ProfileView: View {
 
             toggleRow(icon: "wifi", title: "Wi-Fi uniquement", isOn: $wifiOnlyDownloads)
             toggleRow(icon: "gauge.with.dots.needle.33percent", title: "Economiseur de donnees", isOn: $dataSaver)
-            toggleRow(icon: "film.stack", title: "Activer Metaflix", isOn: $metaflixEnabled)
 
             settingRow(icon: "internaldrive", title: "Espace utilise",
                        detail: ByteCountFormatter.string(fromByteCount: downloadManager.totalStorageUsed, countStyle: .file),
@@ -348,7 +349,7 @@ struct ProfileView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "clock.arrow.circlepath")
                         .font(.system(size: 17))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(metaBlue)
                         .frame(width: 28)
                     Text("Historique de visionnage")
                         .font(.system(size: 16))
@@ -369,7 +370,7 @@ struct ProfileView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 17))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(metaBlue)
                         .frame(width: 28)
                     Text("Effacer historique de lecture")
                         .font(.system(size: 16))
@@ -387,7 +388,7 @@ struct ProfileView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "trash.circle")
                         .font(.system(size: 17))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(metaBlue)
                         .frame(width: 28)
                     Text("Effacer historique de visionnage")
                         .font(.system(size: 16))
@@ -405,7 +406,7 @@ struct ProfileView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "bookmark.slash")
                         .font(.system(size: 17))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(metaBlue)
                         .frame(width: 28)
                     Text("Vider Ma liste")
                         .font(.system(size: 16))
@@ -427,7 +428,7 @@ struct ProfileView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "xmark.bin")
                         .font(.system(size: 17))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(metaBlue)
                         .frame(width: 28)
                     Text("Vider le cache")
                         .font(.system(size: 16))
@@ -446,7 +447,7 @@ struct ProfileView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 17))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(metaBlue)
                         .frame(width: 28)
                     Text("Exporter mes donnees")
                         .font(.system(size: 16))
@@ -465,7 +466,7 @@ struct ProfileView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "square.and.arrow.down")
                         .font(.system(size: 17))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(metaBlue)
                         .frame(width: 28)
                     Text("Importer des donnees")
                         .font(.system(size: 16))
@@ -490,7 +491,7 @@ struct ProfileView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "info.circle")
                         .font(.system(size: 17))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .foregroundColor(metaBlue)
                         .frame(width: 28)
                     Text("A propos")
                         .font(.system(size: 16))
@@ -588,7 +589,7 @@ struct ProfileView: View {
                             if let epText = item.episodeText {
                                 Text(epText)
                                     .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                                    .foregroundColor(metaBlue)
                             }
                             Text(item.dateText)
                                 .font(.system(size: 11))
@@ -614,39 +615,33 @@ struct ProfileView: View {
                     Circle()
                         .fill(
                             LinearGradient(
-                                colors: [Color(red: 0.9, green: 0.04, blue: 0.05), Color(red: 0.6, green: 0.02, blue: 0.03)],
+                                colors: [metaBlue, metaBlue.opacity(0.6)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
                         .frame(width: 80, height: 80)
-                    Text("N")
+                    Text("M")
                         .font(.system(size: 36, weight: .heavy))
                         .foregroundColor(.white)
                 }
 
-                HStack(spacing: 0) {
-                    Text("NATI")
-                        .font(.system(size: 28, weight: .black))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
-                    Text("STREAM")
-                        .font(.system(size: 28, weight: .light))
-                        .foregroundColor(.white)
-                }
+                Text("METAFLIX")
+                    .font(.system(size: 28, weight: .black))
+                    .foregroundColor(metaBlue)
 
-                Text("Version 6.0")
+                Text("Version 1.0")
                     .font(.system(size: 15))
                     .foregroundColor(Color(white: 0.5))
 
                 VStack(spacing: 8) {
-                    featureRow("Sans publicite", "Bypass VIP integre")
+                    featureRow("Sans publicite", "Streaming direct sans pub")
                     featureRow("4K / 2160p", "Qualite optimale jusqu'a 4K")
-                    featureRow("Multi-sources", "Fallback auto entre sources")
                     featureRow("Telechargement", "Visionnage hors-ligne MP4 & HLS")
                     featureRow("Pause / Reprise", "Mettez en pause vos telechargements")
                     featureRow("File d'attente", "Telechargements en file (max 3)")
                     featureRow("Retry auto", "3 tentatives automatiques en cas d'erreur")
-                    featureRow("Metaflix", "Navigateur integre avec anti-pub")
+                    featureRow("Sagas", "Collections et sagas completes")
                     featureRow("Ma Liste", "Sauvegarde de favoris")
                     featureRow("Reprendre", "Suivi de progression par episode")
                     featureRow("Historique", "Historique complet de visionnage")
@@ -672,8 +667,8 @@ struct ProfileView: View {
     }
 
     private func exportData() {
-        let export = NatiStreamExport(
-            version: "6.0",
+        let export = MetaflixExport(
+            version: "1.0",
             exportDate: Date(),
             continueWatching: continueWatching.items,
             watchlist: watchlist.items,
@@ -684,7 +679,7 @@ struct ProfileView: View {
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(export) else { return }
 
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("NatiStream_Export.json")
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("Metaflix_Export.json")
         try? data.write(to: tempURL)
 
         let av = UIActivityViewController(activityItems: [tempURL], applicationActivities: nil)
@@ -715,7 +710,7 @@ struct ProfileView: View {
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let imported = try? decoder.decode(NatiStreamExport.self, from: data) else {
+        guard let imported = try? decoder.decode(MetaflixExport.self, from: data) else {
             importMessage = "Format de fichier invalide"
             showImportAlert = true
             return
@@ -728,10 +723,12 @@ struct ProfileView: View {
         var addedList = 0
         for item in imported.watchlist {
             if !watchlist.items.contains(where: { $0.tmdbId == item.tmdbId }) {
-                let media = NatiMedia(
-                    tmdbId: item.tmdbId, title: item.title, originalTitle: nil,
-                    year: nil, releaseDate: nil, overview: nil, rating: nil,
-                    poster: item.poster, backdrop: nil, type: item.type, genreIds: nil
+                let media = MetaMedia(
+                    tmdbId: item.tmdbId, title: item.title,
+                    type: item.type, poster: item.poster, backdrop: nil,
+                    overview: nil, rating: nil, year: nil,
+                    releaseDate: nil, runtime: nil, seasonCount: nil,
+                    logoPath: nil, genreIds: nil
                 )
                 watchlist.toggle(media)
                 addedList += 1
@@ -795,7 +792,7 @@ struct ProfileView: View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 17))
-                .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                .foregroundColor(metaBlue)
                 .frame(width: 28)
             Text(title)
                 .font(.system(size: 16))
@@ -813,14 +810,14 @@ struct ProfileView: View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 17))
-                .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                .foregroundColor(metaBlue)
                 .frame(width: 28)
             Text(title)
                 .font(.system(size: 16))
                 .foregroundColor(.white)
             Spacer()
             Toggle("", isOn: isOn)
-                .tint(Color(red: 0.9, green: 0.04, blue: 0.05))
+                .tint(metaBlue)
                 .labelsHidden()
         }
         .padding(.horizontal, 16)
@@ -828,7 +825,7 @@ struct ProfileView: View {
     }
 
     private var versionLabel: some View {
-        Text("NatiStream v7.0 — Sans pub — 4K — NatiStream + Metaflix — Natif iOS")
+        Text("Metaflix v1.0 — Sans pub — 4K — Streaming direct — Natif iOS")
             .font(.system(size: 12))
             .foregroundColor(Color(white: 0.3))
             .padding(.top, 8)

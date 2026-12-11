@@ -2,12 +2,12 @@ import SwiftUI
 
 struct SearchView: View {
     @State private var searchText = ""
-    @State private var results: [NatiMedia] = []
+    @State private var results: [MetaMedia] = []
     @State private var isSearching = false
     @State private var recentSearches: [String] = UserDefaults.standard.stringArray(forKey: "recentSearches") ?? []
-    @State private var selectedMedia: NatiMedia?
+    @State private var selectedMedia: MetaMedia?
     @State private var searchTask: Task<Void, Never>?
-    @State private var trendingItems: [NatiMedia] = []
+    @State private var trendingItems: [MetaMedia] = []
     @State private var searchFilter = "all"
     @EnvironmentObject var downloadManager: DownloadManager
     @StateObject private var watchlist = WatchlistManager.shared
@@ -19,7 +19,7 @@ struct SearchView: View {
         GridItem(.flexible(), spacing: 8),
     ]
 
-    private var filteredResults: [NatiMedia] {
+    private var filteredResults: [MetaMedia] {
         if searchFilter == "all" { return results }
         return results.filter { media in
             switch searchFilter {
@@ -37,12 +37,9 @@ struct SearchView: View {
 
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    Text("NATI")
+                    Text("METAFLIX")
                         .font(.system(size: 20, weight: .black))
-                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
-                    Text("STREAM")
-                        .font(.system(size: 20, weight: .light))
-                        .foregroundColor(.white.opacity(0.9))
+                        .foregroundColor(Color(red: 0.3, green: 0.6, blue: 1.0))
                     Spacer()
                 }
                 .padding(.horizontal, 16)
@@ -212,7 +209,7 @@ struct SearchView: View {
                                             .padding(.vertical, 2)
                                             .background(media.isMovie
                                                 ? Color(red: 0.2, green: 0.5, blue: 0.9).opacity(0.85)
-                                                : Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.85))
+                                                : Color(red: 0.3, green: 0.6, blue: 1.0).opacity(0.85))
                                             .clipShape(RoundedRectangle(cornerRadius: 3))
                                             .padding(4)
                                     }
@@ -462,17 +459,7 @@ struct SearchView: View {
 
         isSearching = true
         Task {
-            let nati = (try? await NatiAPI.shared.search(query: term)) ?? []
-            let metaflix = (try? await MetaflixAPI.shared.search(query: term)) ?? []
-
-            var seen = Set<Int>()
-            var merged: [NatiMedia] = []
-            for m in nati {
-                if seen.insert(m.tmdbId).inserted { merged.append(m) }
-            }
-            for m in metaflix {
-                if seen.insert(m.tmdbId).inserted { merged.append(m) }
-            }
+            let merged = (try? await MetaflixAPI.shared.search(query: term)) ?? []
 
             await MainActor.run {
                 results = merged
@@ -483,6 +470,6 @@ struct SearchView: View {
 
     private func loadTrending() async {
         guard trendingItems.isEmpty else { return }
-        trendingItems = (try? await NatiAPI.shared.fetchTrending(type: "movie")) ?? []
+        trendingItems = (try? await MetaflixAPI.shared.fetchFeatured(kind: "movie")) ?? []
     }
 }

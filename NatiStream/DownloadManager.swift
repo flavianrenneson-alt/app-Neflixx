@@ -11,8 +11,8 @@ class DownloadManager: NSObject, ObservableObject {
 
     var bgCompletionHandlers: [String: () -> Void] = [:]
 
-    private static let bgId = "com.natistream.bgdl"
-    private static let hlsBgId = "com.natistream.hlsdl"
+    private static let bgId = "com.metaflix.bgdl"
+    private static let hlsBgId = "com.metaflix.hlsdl"
     private static let maxConcurrentDownloads = 3
     private var bgSession: URLSession!
     private var hlsSession: AVAssetDownloadURLSession!
@@ -42,7 +42,7 @@ class DownloadManager: NSObject, ObservableObject {
 
     private var downloadsDir: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let dir = docs.appendingPathComponent("NatiStreamDownloads")
+        let dir = docs.appendingPathComponent("MetaflixDownloads")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
@@ -53,7 +53,9 @@ class DownloadManager: NSObject, ObservableObject {
         config.isDiscretionary = false
         config.sessionSendsLaunchEvents = true
         config.httpAdditionalHeaders = [
-            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15"
+            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15",
+            "Referer": "https://metaflix.fr/",
+            "Origin": "https://metaflix.fr"
         ]
         bgSession = URLSession(configuration: config, delegate: self, delegateQueue: .main)
 
@@ -65,6 +67,18 @@ class DownloadManager: NSObject, ObservableObject {
         loadCompleted()
         loadHLSInfo()
         restoreActiveDownloads()
+    }
+
+    static func headersForURL(_ url: URL) -> [String: String] {
+        let host = url.host?.lowercased() ?? ""
+        var headers: [String: String] = [
+            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15"
+        ]
+        if host.contains("goliath") || host.contains("metaflix") {
+            headers["Referer"] = "https://metaflix.fr/"
+            headers["Origin"] = "https://metaflix.fr"
+        }
+        return headers
     }
 
     // MARK: - Restore on app launch
@@ -146,14 +160,10 @@ class DownloadManager: NSObject, ObservableObject {
         guard let idx = activeDownloads.firstIndex(where: { $0.id == id }) else { return }
         activeDownloads[idx].isPaused = true
         bgSession.getAllTasks { tasks in
-            for t in tasks where t.taskDescription == "direct:\(id)" {
-                t.suspend()
-            }
+            for t in tasks where t.taskDescription == "direct:\(id)" { t.suspend() }
         }
         hlsSession.getAllTasks { tasks in
-            for t in tasks where t.taskDescription == "hls:\(id)" {
-                t.suspend()
-            }
+            for t in tasks where t.taskDescription == "hls:\(id)" { t.suspend() }
         }
     }
 
@@ -161,29 +171,24 @@ class DownloadManager: NSObject, ObservableObject {
         guard let idx = activeDownloads.firstIndex(where: { $0.id == id }) else { return }
         activeDownloads[idx].isPaused = false
         bgSession.getAllTasks { tasks in
-            for t in tasks where t.taskDescription == "direct:\(id)" {
-                t.resume()
-            }
+            for t in tasks where t.taskDescription == "direct:\(id)" { t.resume() }
         }
         hlsSession.getAllTasks { tasks in
-            for t in tasks where t.taskDescription == "hls:\(id)" {
-                t.resume()
-            }
+            for t in tasks where t.taskDescription == "hls:\(id)" { t.resume() }
         }
     }
 
     private func isHLS(_ url: URL) -> Bool {
         let p = url.absoluteString.lowercased()
-        return p.contains(".m3u8") || p.contains("m3u8") ||
-               p.contains("/hls/") || p.contains("type=hls") ||
-               p.contains("format=hls") || p.contains("/manifest/")
+        return p.contains(".m3u8") || p.contains("/hls/") ||
+               p.contains("type=hls") || p.contains("format=hls") || p.contains("/manifest/")
     }
 
     // MARK: - Direct MP4 download
 
     private func startDirectDownload(id: String, url: URL, title: String, type: ContentType) {
         var req = URLRequest(url: url)
-        let headers = PlayerView.headersForURL(url)
+        let headers = Self.headersForURL(url)
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         let task = bgSession.downloadTask(with: req)
         task.taskDescription = "direct:\(id)"
@@ -191,14 +196,12 @@ class DownloadManager: NSObject, ObservableObject {
         task.resume()
     }
 
-    // MARK: - HLS download (native iOS)
+    // MARK: - HLS download
 
     private func startHLSDownload(id: String, url: URL, title: String, type: ContentType) {
-        let headers = PlayerView.headersForURL(url)
+        let headers = Self.headersForURL(url)
         var options: [String: Any] = [:]
-        if !headers.isEmpty {
-            options["AVURLAssetHTTPHeaderFieldsKey"] = headers
-        }
+        if !headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = headers }
         let asset = AVURLAsset(url: url, options: options.isEmpty ? nil : options)
 
         guard let task = hlsSession.makeAssetDownloadTask(asset: asset,
@@ -209,7 +212,6 @@ class DownloadManager: NSObject, ObservableObject {
             return
         }
         task.taskDescription = "hls:\(id)"
-
         hlsInfo[id] = HLSInfo(downloadId: id, title: title, typeName: type.rawValue)
         saveHLSInfo()
         task.resume()
@@ -418,12 +420,12 @@ class DownloadManager: NSObject, ObservableObject {
 
     private func saveCompleted() {
         if let data = try? JSONEncoder().encode(completedMedia) {
-            UserDefaults.standard.set(data, forKey: "completedMedia")
+            UserDefaults.standard.set(data, forKey: "meta_completedMedia")
         }
     }
 
     private func loadCompleted() {
-        if let data = UserDefaults.standard.data(forKey: "completedMedia"),
+        if let data = UserDefaults.standard.data(forKey: "meta_completedMedia"),
            let m = try? JSONDecoder().decode([DownloadedMedia].self, from: data) {
             completedMedia = m
         }
@@ -431,12 +433,12 @@ class DownloadManager: NSObject, ObservableObject {
 
     private func saveHLSInfo() {
         if let data = try? JSONEncoder().encode(hlsInfo) {
-            UserDefaults.standard.set(data, forKey: "hlsDownloadInfo")
+            UserDefaults.standard.set(data, forKey: "meta_hlsDownloadInfo")
         }
     }
 
     private func loadHLSInfo() {
-        if let data = UserDefaults.standard.data(forKey: "hlsDownloadInfo"),
+        if let data = UserDefaults.standard.data(forKey: "meta_hlsDownloadInfo"),
            let s = try? JSONDecoder().decode([String: HLSInfo].self, from: data) {
             hlsInfo = s
         }
@@ -446,7 +448,7 @@ class DownloadManager: NSObject, ObservableObject {
         var all = loadAllDirectInfo()
         all[id] = DirectInfo(title: title, typeName: typeName)
         if let data = try? JSONEncoder().encode(all) {
-            UserDefaults.standard.set(data, forKey: "directDownloadInfo")
+            UserDefaults.standard.set(data, forKey: "meta_directDownloadInfo")
         }
     }
 
@@ -455,7 +457,7 @@ class DownloadManager: NSObject, ObservableObject {
     }
 
     private func loadAllDirectInfo() -> [String: DirectInfo] {
-        guard let data = UserDefaults.standard.data(forKey: "directDownloadInfo"),
+        guard let data = UserDefaults.standard.data(forKey: "meta_directDownloadInfo"),
               let all = try? JSONDecoder().decode([String: DirectInfo].self, from: data) else { return [:] }
         return all
     }
@@ -464,7 +466,7 @@ class DownloadManager: NSObject, ObservableObject {
         var all = loadAllDirectInfo()
         all.removeValue(forKey: id)
         if let data = try? JSONEncoder().encode(all) {
-            UserDefaults.standard.set(data, forKey: "directDownloadInfo")
+            UserDefaults.standard.set(data, forKey: "meta_directDownloadInfo")
         }
     }
 }
@@ -516,7 +518,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
     }
 }
 
-// MARK: - AVAssetDownloadDelegate (HLS native iOS)
+// MARK: - AVAssetDownloadDelegate (HLS)
 extension DownloadManager: AVAssetDownloadDelegate {
     func urlSession(_ session: URLSession, assetDownloadTask: AVAssetDownloadTask, didFinishDownloadingTo location: URL) {
         guard let desc = assetDownloadTask.taskDescription, desc.hasPrefix("hls:") else { return }

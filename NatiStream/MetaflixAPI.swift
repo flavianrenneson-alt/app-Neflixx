@@ -1,51 +1,5 @@
 import Foundation
 
-struct MetaflixSection: Identifiable {
-    let key: String
-    let title: String
-    let layout: String
-    let items: [NatiMedia]
-    var id: String { key }
-}
-
-struct MetaflixGenre: Codable, Identifiable {
-    let slug: String
-    let label: String
-    let movieCount: Int
-    let tvCount: Int
-    var id: String { slug }
-
-    enum CodingKeys: String, CodingKey {
-        case slug, label
-        case movieCount = "movie"
-        case tvCount = "tv"
-    }
-}
-
-struct MetaflixNewEpisode: Codable, Identifiable {
-    let tmdbId: Int
-    let title: String
-    let posterPath: String?
-    let day: String?
-    let season: Int?
-    let episodes: [Int]?
-    let newSeason: Bool?
-
-    var id: String { "\(tmdbId)_s\(season ?? 0)_e\(episodes?.first ?? 0)" }
-
-    enum CodingKeys: String, CodingKey {
-        case tmdbId = "id"
-        case title, day, season, episodes
-        case posterPath = "poster_path"
-        case newSeason = "new_season"
-    }
-
-    var posterURL: URL? {
-        guard let p = posterPath else { return nil }
-        return URL(string: "https://image.tmdb.org/t/p/w500\(p)")
-    }
-}
-
 final class MetaflixAPI {
     static let shared = MetaflixAPI()
     private let base = "https://metaflix.fr"
@@ -53,156 +7,185 @@ final class MetaflixAPI {
     private let streamSession: URLSession
 
     private init() {
-        let config = URLSessionConfiguration.default
-        config.httpAdditionalHeaders = [
+        let headers: [String: String] = [
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
             "Referer": "https://metaflix.fr/",
             "Origin": "https://metaflix.fr"
         ]
+
+        let config = URLSessionConfiguration.default
+        config.httpAdditionalHeaders = headers
         config.timeoutIntervalForRequest = 15
         config.urlCache = URLCache(memoryCapacity: 20_000_000, diskCapacity: 50_000_000)
         config.requestCachePolicy = .returnCacheDataElseLoad
         session = URLSession(configuration: config)
 
         let streamConfig = URLSessionConfiguration.default
-        streamConfig.httpAdditionalHeaders = config.httpAdditionalHeaders
+        streamConfig.httpAdditionalHeaders = headers
         streamConfig.timeoutIntervalForRequest = 30
         streamConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
         streamSession = URLSession(configuration: streamConfig)
     }
 
-    // MARK: - Raw API models
-
-    private struct RawItem: Codable {
-        let id: Int
-        let type: String
-        let title: String
-        let poster_path: String?
-        let backdrop_path: String?
-        let release_date: String?
-        let overview: String?
-        let vote_average: Double?
-        let logo_path: String?
-        let runtime: Int?
-        let season_count: Int?
-        let hero_label: String?
-    }
+    // MARK: - Private Response Structs
 
     private struct RawSection: Codable {
         let key: String
         let title: String
         let layout: String
-        let items: [RawItem]
+        let items: [RawCatalogItem]
     }
 
     private struct CatalogResponse: Codable {
         let page: Int
         let totalPages: Int
         let total: Int
-        let items: [RawItem]
+        let items: [RawCatalogItem]
     }
 
     private struct ItemsResponse: Codable {
-        let items: [RawItem]
+        let items: [RawCatalogItem]
     }
 
     private struct SearchResponse: Codable {
-        let items: [RawItem]
+        let items: [RawCatalogItem]
     }
 
     private struct StreamResponse: Codable {
         let url: String?
     }
 
-    // MARK: - Conversion
-
-    private func toNatiMedia(_ item: RawItem) -> NatiMedia {
-        let year: String? = {
-            guard let rd = item.release_date, !rd.isEmpty else { return nil }
-            return String(rd.prefix(4))
-        }()
-
-        return NatiMedia(
-            tmdbId: item.id,
-            title: item.title,
-            originalTitle: nil,
-            year: year,
-            releaseDate: item.release_date,
-            overview: item.overview,
-            rating: item.vote_average,
-            poster: item.poster_path,
-            backdrop: item.backdrop_path,
-            type: item.type,
-            genreIds: nil
-        )
+    private struct NewEpisodesResponse: Codable {
+        let items: [NewEpisode]
     }
 
-    // MARK: - Public API
+    private struct SagaCatalogResponse: Codable {
+        let page: Int
+        let totalPages: Int
+        let total: Int
+        let items: [Saga]
+    }
 
-    func fetchHome() async throws -> [MetaflixSection] {
+    // MARK: - Home
+
+    func fetchHome() async throws -> [HomeSection] {
         let url = URL(string: "\(base)/api/home")!
         let (data, _) = try await session.data(from: url)
         let raw = try JSONDecoder().decode([RawSection].self, from: data)
         return raw.map { section in
-            MetaflixSection(
+            HomeSection(
                 key: section.key,
                 title: section.title,
                 layout: section.layout,
-                items: section.items.map(toNatiMedia)
+                items: section.items.map { $0.toMetaMedia() }
             )
         }
     }
 
-    func fetchCatalog(kind: String, page: Int = 1) async throws -> (items: [NatiMedia], totalPages: Int) {
-        let url = URL(string: "\(base)/api/catalog?kind=\(kind)&page=\(page)")!
+    // MARK: - Catalog
+
+    func fetchCatalog(kind: String, genre: String? = nil, page: Int = 1) async throws -> CatalogResult {
+        var urlStr = "\(base)/api/catalog?kind=\(kind)&page=\(page)"
+        if let g = genre, !g.isEmpty {
+            urlStr += "&genre=\(g)"
+        }
+        let url = URL(string: urlStr)!
         let (data, _) = try await session.data(from: url)
         let response = try JSONDecoder().decode(CatalogResponse.self, from: data)
-        return (items: response.items.map(toNatiMedia), totalPages: response.totalPages)
+        return CatalogResult(
+            page: response.page,
+            totalPages: response.totalPages,
+            total: response.total,
+            items: response.items.map { $0.toMetaMedia() }
+        )
     }
 
-    func fetchFeatured(kind: String) async throws -> [NatiMedia] {
+    // MARK: - Featured
+
+    func fetchFeatured(kind: String) async throws -> [MetaMedia] {
         let url = URL(string: "\(base)/api/catalog/featured?kind=\(kind)")!
         let (data, _) = try await session.data(from: url)
         let response = try JSONDecoder().decode(ItemsResponse.self, from: data)
-        return response.items.map(toNatiMedia)
+        return response.items.map { $0.toMetaMedia() }
     }
 
-    func search(query: String) async throws -> [NatiMedia] {
+    // MARK: - Sagas
+
+    func fetchSagas(page: Int = 1) async throws -> CatalogSagaResult {
+        let url = URL(string: "\(base)/api/catalog/sagas?page=\(page)")!
+        let (data, _) = try await session.data(from: url)
+        let response = try JSONDecoder().decode(SagaCatalogResponse.self, from: data)
+        return CatalogSagaResult(
+            page: response.page,
+            totalPages: response.totalPages,
+            total: response.total,
+            items: response.items
+        )
+    }
+
+    // MARK: - Genres
+
+    func fetchGenres() async throws -> [Genre] {
+        let url = URL(string: "\(base)/api/catalog/genres")!
+        let (data, _) = try await session.data(from: url)
+        return try JSONDecoder().decode([Genre].self, from: data)
+    }
+
+    // MARK: - New Episodes
+
+    func fetchNewEpisodes() async throws -> [NewEpisode] {
+        let url = URL(string: "\(base)/api/catalog/new-episodes?v=1")!
+        let (data, _) = try await session.data(from: url)
+        let response = try JSONDecoder().decode(NewEpisodesResponse.self, from: data)
+        return response.items
+    }
+
+    // MARK: - Search
+
+    func search(query: String) async throws -> [MetaMedia] {
         let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
         let url = URL(string: "\(base)/api/search?q=\(encoded)")!
         let (data, _) = try await session.data(from: url)
         let response = try JSONDecoder().decode(SearchResponse.self, from: data)
-        return response.items.map(toNatiMedia)
+        return response.items.map { $0.toMetaMedia() }
     }
+
+    // MARK: - Detail
+
+    func fetchDetail(tmdbId: Int, type: String) async throws -> MediaDetail {
+        let url = URL(string: "\(base)/api/title/\(type)/\(tmdbId)")!
+        let (data, _) = try await session.data(from: url)
+        return try JSONDecoder().decode(MediaDetail.self, from: data)
+    }
+
+    // MARK: - Stream
 
     func fetchStreamURL(tmdbId: Int, type: String, season: Int? = nil, episode: Int? = nil) async throws -> URL? {
-        var urlStr: String
-        if type == "tv" {
-            urlStr = "\(base)/api/stream/tv/\(tmdbId)"
-            if let s = season, let e = episode {
-                urlStr += "?s=\(s)&e=\(e)"
-            }
-        } else {
-            urlStr = "\(base)/api/stream/movie/\(tmdbId)"
+        var urlStr = "\(base)/api/stream/\(type)/\(tmdbId)"
+        if type == "tv", let s = season, let e = episode {
+            urlStr += "?season=\(s)&episode=\(e)"
         }
-        let url = URL(string: urlStr)!
-        let (data, _) = try await streamSession.data(from: url)
-        let response = try JSONDecoder().decode(StreamResponse.self, from: data)
-        guard let urlString = response.url, !urlString.isEmpty else { return nil }
-        return URL(string: urlString)
-    }
+        guard let url = URL(string: urlStr) else { return nil }
 
-    func fetchGenres() async throws -> [MetaflixGenre] {
-        let url = URL(string: "\(base)/api/catalog/genres")!
-        let (data, _) = try await session.data(from: url)
-        return try JSONDecoder().decode([MetaflixGenre].self, from: data)
-    }
-
-    func fetchNewEpisodes() async throws -> [MetaflixNewEpisode] {
-        let url = URL(string: "\(base)/api/catalog/new-episodes?v=1")!
-        let (data, _) = try await session.data(from: url)
-        struct Resp: Codable { let items: [MetaflixNewEpisode] }
-        let response = try JSONDecoder().decode(Resp.self, from: data)
-        return response.items
+        for attempt in 0..<2 {
+            do {
+                let (data, response) = try await streamSession.data(from: url)
+                if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                    if attempt == 0 {
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                    }
+                    continue
+                }
+                let decoded = try JSONDecoder().decode(StreamResponse.self, from: data)
+                if let urlString = decoded.url, !urlString.isEmpty, let result = URL(string: urlString) {
+                    return result
+                }
+            } catch {
+                if attempt == 0 {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                }
+            }
+        }
+        return nil
     }
 }

@@ -12,17 +12,14 @@
 		A10000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000003; };
 		A10000004 /* MediaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000004; };
 		A10000005 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000005; };
-		A10000006 /* NatiAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000006; };
 		A10000007 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000007; };
 		A10000008 /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000008; };
 		A10000009 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000009; };
 		A10000010 /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010; };
 		A10000011 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000011; };
 		A10000012 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000012; };
-		A10000013 /* NatiWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000013; };
 		A10000014 /* WatchlistManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000014; };
 		A10000015 /* ContinueWatchingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000015; };
-		A10000016 /* MetaflixView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000016; };
 		A10000017 /* WatchHistoryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000017; };
 		A10000018 /* MetaflixAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000018; };
 		A10000019 /* StreamURLResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000019; };
@@ -34,17 +31,14 @@
 		A20000003 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000004 /* MediaDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaDetailView.swift; sourceTree = "<group>"; };
 		A20000005 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
-		A20000006 /* NatiAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NatiAPI.swift; sourceTree = "<group>"; };
 		A20000007 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		A20000008 /* DownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsView.swift; sourceTree = "<group>"; };
 		A20000009 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		A20000010 /* DownloadManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManager.swift; sourceTree = "<group>"; };
 		A20000011 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		A20000012 /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
-		A20000013 /* NatiWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NatiWebView.swift; sourceTree = "<group>"; };
 		A20000014 /* WatchlistManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlistManager.swift; sourceTree = "<group>"; };
 		A20000015 /* ContinueWatchingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWatchingManager.swift; sourceTree = "<group>"; };
-		A20000016 /* MetaflixView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaflixView.swift; sourceTree = "<group>"; };
 		A20000017 /* WatchHistoryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHistoryManager.swift; sourceTree = "<group>"; };
 		A20000018 /* MetaflixAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaflixAPI.swift; sourceTree = "<group>"; };
 		A20000019 /* StreamURLResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamURLResolver.swift; sourceTree = "<group>"; };
@@ -77,18 +71,15 @@
 				A20000001 /* NatiStreamApp.swift */,
 				A20000002 /* ContentView.swift */,
 				A20000005 /* HomeView.swift */,
-				A20000006 /* NatiAPI.swift */,
 				A20000007 /* SearchView.swift */,
 				A20000008 /* DownloadsView.swift */,
 				A20000009 /* ProfileView.swift */,
 				A20000012 /* PlayerView.swift */,
 				A20000004 /* MediaDetailView.swift */,
-				A20000013 /* NatiWebView.swift */,
 				A20000010 /* DownloadManager.swift */,
 				A20000011 /* Models.swift */,
 				A20000014 /* WatchlistManager.swift */,
 				A20000015 /* ContinueWatchingManager.swift */,
-				A20000016 /* MetaflixView.swift */,
 				A20000017 /* WatchHistoryManager.swift */,
 				A20000018 /* MetaflixAPI.swift */,
 				A20000019 /* StreamURLResolver.swift */,
@@ -179,17 +170,14 @@
 				A10000002 /* ContentView.swift in Sources */,
 				A10000004 /* MediaDetailView.swift in Sources */,
 				A10000005 /* HomeView.swift in Sources */,
-				A10000006 /* NatiAPI.swift in Sources */,
 				A10000007 /* SearchView.swift in Sources */,
 				A10000008 /* DownloadsView.swift in Sources */,
 				A10000009 /* ProfileView.swift in Sources */,
 				A10000010 /* DownloadManager.swift in Sources */,
 				A10000011 /* Models.swift in Sources */,
 				A10000012 /* PlayerView.swift in Sources */,
-				A10000013 /* NatiWebView.swift in Sources */,
 				A10000014 /* WatchlistManager.swift in Sources */,
 				A10000015 /* ContinueWatchingManager.swift in Sources */,
-				A10000016 /* MetaflixView.swift in Sources */,
 				A10000017 /* WatchHistoryManager.swift in Sources */,
 				A10000018 /* MetaflixAPI.swift in Sources */,
 				A10000019 /* StreamURLResolver.swift in Sources */,
@@ -261,7 +249,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = NatiStream/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = NatiStream;
+				INFOPLIST_KEY_CFBundleDisplayName = Metaflix;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -272,7 +260,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.natistream.app;
+				PRODUCT_BUNDLE_IDENTIFIER = com.metaflix.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -291,7 +279,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = NatiStream/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = NatiStream;
+				INFOPLIST_KEY_CFBundleDisplayName = Metaflix;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -302,7 +290,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.natistream.app;
+				PRODUCT_BUNDLE_IDENTIFIER = com.metaflix.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;

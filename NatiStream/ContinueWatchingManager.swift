@@ -3,18 +3,16 @@ import Foundation
 final class ContinueWatchingManager: ObservableObject {
     static let shared = ContinueWatchingManager()
     @Published var items: [WatchProgress] = []
-    private let key = "nati_continue_watching"
+    private let key = "meta_continue_watching"
 
     private init() { load() }
 
-    func saveProgress(media: NatiMedia, currentTime: Double, duration: Double, sourceURL: String, season: Int? = nil, episode: Int? = nil) {
+    func saveProgress(media: MetaMedia, currentTime: Double, duration: Double, sourceURL: String, season: Int? = nil, episode: Int? = nil) {
         guard duration > 0 else { return }
         let progress = currentTime / duration
 
         if progress > 0.93 {
-            if season != nil {
-                return
-            }
+            if season != nil { return }
             items.removeAll { $0.tmdbId == media.tmdbId }
             save()
             return
@@ -42,7 +40,7 @@ final class ContinueWatchingManager: ObservableObject {
         save()
     }
 
-    func markEpisodeComplete(media: NatiMedia, season: Int, episode: Int, nextSeason: Int, nextEpisode: Int, sourceURL: String) {
+    func markEpisodeComplete(media: MetaMedia, season: Int, episode: Int, nextSeason: Int, nextEpisode: Int, sourceURL: String) {
         items.removeAll { $0.tmdbId == media.tmdbId }
         let wp = WatchProgress(
             tmdbId: media.tmdbId,
@@ -71,10 +69,10 @@ final class ContinueWatchingManager: ObservableObject {
         save()
     }
 
-    func addImported(_ newItems: [WatchProgress]) {
-        for item in newItems {
-            if !items.contains(where: { $0.tmdbId == item.tmdbId }) {
-                items.append(item)
+    func addImported(_ imported: [WatchProgress]) {
+        for wp in imported {
+            if !items.contains(where: { $0.tmdbId == wp.tmdbId }) {
+                items.append(wp)
             }
         }
         items.sort { $0.lastWatched > $1.lastWatched }
