@@ -24,6 +24,8 @@
 		A10000015 /* ContinueWatchingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000015; };
 		A10000016 /* MetaflixView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000016; };
 		A10000017 /* WatchHistoryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000017; };
+		A10000018 /* MetaflixAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000018; };
+		A10000019 /* StreamURLResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000019; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -44,6 +46,8 @@
 		A20000015 /* ContinueWatchingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWatchingManager.swift; sourceTree = "<group>"; };
 		A20000016 /* MetaflixView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaflixView.swift; sourceTree = "<group>"; };
 		A20000017 /* WatchHistoryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHistoryManager.swift; sourceTree = "<group>"; };
+		A20000018 /* MetaflixAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaflixAPI.swift; sourceTree = "<group>"; };
+		A20000019 /* StreamURLResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamURLResolver.swift; sourceTree = "<group>"; };
 		A30000001 /* NatiStream.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NatiStream.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A30000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -86,6 +90,8 @@
 				A20000015 /* ContinueWatchingManager.swift */,
 				A20000016 /* MetaflixView.swift */,
 				A20000017 /* WatchHistoryManager.swift */,
+				A20000018 /* MetaflixAPI.swift */,
+				A20000019 /* StreamURLResolver.swift */,
 				A20000003 /* Assets.xcassets */,
 				A30000002 /* Info.plist */,
 			);
@@ -185,6 +191,8 @@
 				A10000015 /* ContinueWatchingManager.swift in Sources */,
 				A10000016 /* MetaflixView.swift in Sources */,
 				A10000017 /* WatchHistoryManager.swift in Sources */,
+				A10000018 /* MetaflixAPI.swift in Sources */,
+				A10000019 /* StreamURLResolver.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

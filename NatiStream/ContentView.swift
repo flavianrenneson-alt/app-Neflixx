@@ -17,7 +17,7 @@ enum AppTab: Int, CaseIterable {
         switch self {
         case .home: return "house.fill"
         case .search: return "magnifyingglass"
-        case .metaflix: return "globe"
+        case .metaflix: return "film.stack"
         case .downloads: return "arrow.down.circle.fill"
         case .profile: return "person.fill"
         }

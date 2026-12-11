@@ -463,9 +463,23 @@ struct SearchView: View {
         isSearching = true
         Task {
             do {
-                let items = try await NatiAPI.shared.search(query: term)
+                async let natiResults = NatiAPI.shared.search(query: term)
+                async let metaflixResults = MetaflixAPI.shared.search(query: term)
+
+                let nati = (try? await natiResults) ?? []
+                let metaflix = (try? await metaflixResults) ?? []
+
+                var seen = Set<Int>()
+                var merged: [NatiMedia] = []
+                for m in nati {
+                    if seen.insert(m.tmdbId).inserted { merged.append(m) }
+                }
+                for m in metaflix {
+                    if seen.insert(m.tmdbId).inserted { merged.append(m) }
+                }
+
                 await MainActor.run {
-                    results = items
+                    results = merged
                     isSearching = false
                 }
             } catch {

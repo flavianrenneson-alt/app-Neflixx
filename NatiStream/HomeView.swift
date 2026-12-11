@@ -37,6 +37,9 @@ struct HomeView: View {
     @State private var dramaMovies: [NatiMedia] = []
     @State private var romanceMovies: [NatiMedia] = []
     @State private var docMovies: [NatiMedia] = []
+    @State private var metaflixFeatured: [NatiMedia] = []
+    @State private var metaflixNewEpisodes: [MetaflixNewEpisode] = []
+    @AppStorage("metaflix_enabled") private var metaflixEnabled = true
     @State private var selectedCategory = "movie"
     @State private var isLoading = true
     @State private var selectedMedia: NatiMedia?
@@ -129,13 +132,24 @@ struct HomeView: View {
 
     private var header: some View {
         HStack {
-            HStack(spacing: 0) {
-                Text("NATI")
-                    .font(.system(size: 22, weight: .black))
-                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
-                Text("STREAM")
-                    .font(.system(size: 22, weight: .light))
-                    .foregroundColor(.white.opacity(0.9))
+            HStack(spacing: 4) {
+                HStack(spacing: 0) {
+                    Text("NATI")
+                        .font(.system(size: 22, weight: .black))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                    Text("STREAM")
+                        .font(.system(size: 22, weight: .light))
+                        .foregroundColor(.white.opacity(0.9))
+                }
+                if metaflixEnabled {
+                    Text("× METAFLIX")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(Color(red: 0.3, green: 0.6, blue: 1.0))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color(red: 0.3, green: 0.6, blue: 1.0).opacity(0.15))
+                        .clipShape(Capsule())
+                }
             }
             Spacer()
             Button { pickRandom() } label: {
@@ -298,6 +312,10 @@ struct HomeView: View {
                 carousel(title: "Ma liste", items: watchlist.mediaList())
             }
 
+            if metaflixEnabled && !metaflixFeatured.isEmpty {
+                metaflixCarousel
+            }
+
             switch selectedCategory {
             case "tv":
                 top10Carousel(title: "Top 10 Series", items: Array(trendingSeries.prefix(10)))
@@ -335,6 +353,59 @@ struct HomeView: View {
             }
         }
         .padding(.top, 14)
+    }
+
+    private var metaflixCarousel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("METAFLIX")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(Color(red: 0.3, green: 0.6, blue: 1.0))
+                Text("À la une")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 8) {
+                    ForEach(metaflixFeatured) { media in
+                        Button { selectedMedia = media } label: {
+                            ZStack(alignment: .bottomLeading) {
+                                AsyncImage(url: media.backdropURL ?? media.posterURL) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().aspectRatio(16/9, contentMode: .fill)
+                                    } else {
+                                        ShimmerView()
+                                    }
+                                }
+                                .frame(width: 260, height: 146)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                                LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .center, endPoint: .bottom)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(media.title)
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .lineLimit(1)
+                                    if let year = media.year {
+                                        Text(year)
+                                            .font(.system(size: 10))
+                                            .foregroundColor(Color(white: 0.6))
+                                    }
+                                }
+                                .padding(8)
+                            }
+                            .frame(width: 260, height: 146)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
     }
 
     private var continueWatchingCarousel: some View {
@@ -621,6 +692,22 @@ struct HomeView: View {
         }
     }
 
+    private func mergeMedia(_ nati: [NatiMedia], _ metaflix: [NatiMedia]) -> [NatiMedia] {
+        var seen = Set<Int>()
+        var result: [NatiMedia] = []
+        for m in nati {
+            if seen.insert(m.tmdbId).inserted {
+                result.append(m)
+            }
+        }
+        for m in metaflix {
+            if seen.insert(m.tmdbId).inserted {
+                result.append(m)
+            }
+        }
+        return result
+    }
+
     private func loadContent() async {
         isLoading = trendingMovies.isEmpty
         loadError = false
@@ -634,6 +721,23 @@ struct HomeView: View {
             trendingSeries = s
         } catch {
             loadError = true
+        }
+
+        if metaflixEnabled {
+            Task {
+                if let featured = try? await MetaflixAPI.shared.fetchFeatured(kind: "movie") {
+                    metaflixFeatured = featured
+                }
+                if let mfMovies = try? await MetaflixAPI.shared.fetchCatalog(kind: "movie", page: 1) {
+                    trendingMovies = mergeMedia(trendingMovies, mfMovies.items)
+                }
+                if let mfSeries = try? await MetaflixAPI.shared.fetchCatalog(kind: "tv", page: 1) {
+                    trendingSeries = mergeMedia(trendingSeries, mfSeries.items)
+                }
+                if let episodes = try? await MetaflixAPI.shared.fetchNewEpisodes() {
+                    metaflixNewEpisodes = episodes
+                }
+            }
         }
 
         Task {

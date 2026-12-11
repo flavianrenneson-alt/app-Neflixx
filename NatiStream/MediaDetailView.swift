@@ -699,19 +699,46 @@ struct MediaDetailView: View {
         if !sources.isEmpty { return true }
         isLoadingSources = true
         errorMessage = nil
-        do {
-            let fetched = try await NatiAPI.shared.fetchVideoSources(
-                tmdbId: media.tmdbId,
-                type: media.isMovie ? "movie" : "tv",
-                season: media.isMovie ? nil : selectedSeason,
-                episode: media.isMovie ? nil : selectedEpisode
+
+        let type = media.isMovie ? "movie" : "tv"
+        let season = media.isMovie ? nil : selectedSeason
+        let episode = media.isMovie ? nil : selectedEpisode
+
+        async let natiReq = { () -> [VideoSource] in
+            (try? await NatiAPI.shared.fetchVideoSources(
+                tmdbId: media.tmdbId, type: type,
+                season: season, episode: episode
+            )) ?? []
+        }()
+
+        async let metaflixReq = { () -> VideoSource? in
+            guard let url = try? await MetaflixAPI.shared.fetchStreamURL(
+                tmdbId: media.tmdbId, type: type,
+                season: season, episode: episode
+            ) else { return nil }
+            return VideoSource(
+                url: url.absoluteString, type: "mp4",
+                host: "Metaflix", title: "Metaflix Direct",
+                quality: "HD", language: "Multi"
             )
-            sources = fetched
-            if sources.isEmpty {
-                errorMessage = "Aucune source disponible"
+        }()
+
+        let natiSources = await natiReq
+        let metaflixSource = await metaflixReq
+
+        var allSources: [VideoSource] = []
+        if let mf = metaflixSource {
+            allSources.append(mf)
+        }
+        for s in natiSources {
+            if !allSources.contains(where: { $0.url == s.url }) {
+                allSources.append(s)
             }
-        } catch {
-            errorMessage = "Erreur reseau — verifiez votre connexion"
+        }
+
+        sources = allSources
+        if sources.isEmpty {
+            errorMessage = "Aucune source disponible"
         }
         isLoadingSources = false
         return !sources.isEmpty

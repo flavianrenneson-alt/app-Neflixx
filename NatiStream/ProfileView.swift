@@ -22,6 +22,7 @@ struct ProfileView: View {
     @AppStorage("auto_next_episode") private var autoNextEpisode = true
     @AppStorage("auto_next_delay") private var autoNextDelay = 30
     @AppStorage("data_saver") private var dataSaver = false
+    @AppStorage("metaflix_enabled") private var metaflixEnabled = true
     @State private var showClearAlert = false
     @State private var showClearWatchlistAlert = false
     @State private var showClearHistoryAlert = false
@@ -304,6 +305,7 @@ struct ProfileView: View {
 
             toggleRow(icon: "wifi", title: "Wi-Fi uniquement", isOn: $wifiOnlyDownloads)
             toggleRow(icon: "gauge.with.dots.needle.33percent", title: "Economiseur de donnees", isOn: $dataSaver)
+            toggleRow(icon: "film.stack", title: "Activer Metaflix", isOn: $metaflixEnabled)
 
             settingRow(icon: "internaldrive", title: "Espace utilise",
                        detail: ByteCountFormatter.string(fromByteCount: downloadManager.totalStorageUsed, countStyle: .file),
@@ -826,7 +828,7 @@ struct ProfileView: View {
     }
 
     private var versionLabel: some View {
-        Text("NatiStream v6.0 — Sans pub — 4K — Multi-sources — Natif iOS")
+        Text("NatiStream v7.0 — Sans pub — 4K — NatiStream + Metaflix — Natif iOS")
             .font(.system(size: 12))
             .foregroundColor(Color(white: 0.3))
             .padding(.top, 8)

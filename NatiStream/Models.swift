@@ -1,5 +1,9 @@
 import Foundation
 
+enum MediaSource: String, Codable {
+    case natistream, metaflix, both
+}
+
 struct NatiMedia: Codable, Identifiable, Hashable {
     let tmdbId: Int
     let title: String
@@ -12,6 +16,7 @@ struct NatiMedia: Codable, Identifiable, Hashable {
     let backdrop: String?
     let type: String
     let genreIds: [Int]?
+    var source: MediaSource?
 
     var id: Int { tmdbId }
 

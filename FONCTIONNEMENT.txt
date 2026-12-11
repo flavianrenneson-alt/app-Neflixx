@@ -3,7 +3,8 @@
 ================================================================================
 
 App iOS native (SwiftUI, iOS 16.0+) pour regarder et telecharger des films,
-series et animes depuis natistream.fr. Sideloadee via GitHub Actions CI.
+series et animes depuis natistream.fr ET metaflix.fr. Les deux sources sont
+combinees nativement dans la meme interface. Sideloadee via GitHub Actions CI.
 
 
 ================================================================================
@@ -22,7 +23,9 @@ NatiStream/
   NatiAPI.swift              -> Client API pour natistream.fr
   Models.swift               -> Modeles de donnees (NatiMedia, ContentType, etc.)
   NatiWebView.swift          -> WebView pour les sources qui necessitent un navigateur (anti-pub natistream)
-  MetaflixView.swift         -> Navigateur integre metaflix.fr avec anti-pub specialise
+  MetaflixView.swift         -> Vue native Metaflix avec carrousels, hero section, nouveaux episodes
+  MetaflixAPI.swift          -> Client API natif pour metaflix.fr (home, catalog, search, stream, genres)
+  StreamURLResolver.swift    -> Resolution d'URLs de streaming avec anti-pub et validation
   WatchlistManager.swift     -> Gestion de la liste "a regarder"
   ContinueWatchingManager.swift -> Reprise de lecture (sauvegarde progression)
   WatchHistoryManager.swift  -> Historique complet de visionnage
@@ -39,10 +42,11 @@ NatiStream.xcodeproj/       -> Projet Xcode (1 seul target: NatiStream)
 2. COMMENT CA MARCHE - VUE D'ENSEMBLE
 ================================================================================
 
-L'app se connecte a l'API de natistream.fr pour :
-  - Recuperer les listes de medias (trending, populaires, par genre)
-  - Chercher des medias par titre
-  - Obtenir les sources video d'un media (liens de streaming)
+L'app se connecte aux APIs de natistream.fr ET metaflix.fr pour :
+  - Recuperer les listes de medias (trending, populaires, par genre) des 2 sources
+  - Chercher des medias par titre sur les 2 sources simultanement
+  - Obtenir les sources video d'un media (NatiStream SSE + Metaflix direct)
+  - Combiner et dedupliquer les resultats (meme TMDB ID = meme media)
 
 Quand l'utilisateur choisit un media :
   1. MediaDetailView affiche les infos (poster, synopsis, note)
@@ -159,12 +163,12 @@ Les fichiers telecharges sont dans :
     -> Resultats en grille
 
   Metaflix (MetaflixView)
-    -> Navigateur integre pour metaflix.fr
-    -> Anti-pub specialise (60+ domaines bloques)
-    -> Detection automatique des videos
-    -> Telechargement direct depuis le navigateur
-    -> Compteur de pubs bloquees en temps reel
-    -> Barre d'adresse et navigation complete
+    -> Vue native (pas de WebView) avec carrousels et hero section
+    -> Catalogue films et series depuis metaflix.fr API
+    -> Nouveaux episodes avec badges saison/episode
+    -> Top 10 films et series Metaflix
+    -> Meme style que l'accueil avec accent bleu
+    -> Recherche et navigation complete
 
   Downloads (DownloadsView)
     -> Telechargements en cours avec barre de progression
