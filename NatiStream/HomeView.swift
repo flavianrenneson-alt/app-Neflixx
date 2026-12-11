@@ -636,10 +636,8 @@ struct HomeView: View {
             }
         }
 
-        for section in homeSections where section.key != "hero" {
-            if !section.items.isEmpty {
-                carousel(title: section.title, items: section.items)
-            }
+        ForEach(homeSections.filter { $0.key != "hero" && !$0.items.isEmpty }) { section in
+            carousel(title: section.title, items: section.items)
         }
     }
 

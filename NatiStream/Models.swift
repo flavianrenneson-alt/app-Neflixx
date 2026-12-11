@@ -120,7 +120,7 @@ struct MediaDetail: Codable {
             runtime: runtime,
             seasonCount: numberOfSeasons,
             logoPath: logoPath,
-            genreIds: genres?.map(\.id)
+            genreIds: genres?.compactMap(\.id)
         )
     }
 }
@@ -135,6 +135,17 @@ struct Genre: Codable, Identifiable {
 
     var displayName: String { label ?? name ?? slug ?? "" }
     var identifier: String { slug ?? "\(id ?? 0)" }
+
+    static let names: [Int: String] = [
+        28: "Action", 12: "Aventure", 16: "Animation", 35: "Comédie",
+        80: "Crime", 99: "Documentaire", 18: "Drame", 10751: "Famille",
+        14: "Fantastique", 36: "Histoire", 27: "Horreur", 10402: "Musique",
+        9648: "Mystère", 10749: "Romance", 878: "Science-Fiction",
+        10770: "Téléfilm", 53: "Thriller", 10752: "Guerre", 37: "Western",
+        10759: "Action & Aventure", 10762: "Kids", 10763: "News",
+        10764: "Réalité", 10765: "Sci-Fi & Fantastique", 10766: "Soap",
+        10767: "Talk", 10768: "Guerre & Politique"
+    ]
 
     enum CodingKeys: String, CodingKey {
         case id, slug, label, name
