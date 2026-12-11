@@ -6,12 +6,14 @@ struct NatiStreamExport: Codable {
     let exportDate: Date
     let continueWatching: [WatchProgress]
     let watchlist: [WatchlistItem]
+    var watchHistory: [WatchHistoryItem]?
 }
 
 struct ProfileView: View {
     @EnvironmentObject var downloadManager: DownloadManager
     @StateObject private var watchlist = WatchlistManager.shared
     @StateObject private var continueWatching = ContinueWatchingManager.shared
+    @StateObject private var watchHistory = WatchHistoryManager.shared
     @AppStorage("autoplay_enabled") private var autoplayEnabled = true
     @AppStorage("wifi_only_downloads") private var wifiOnlyDownloads = false
     @AppStorage("notifications_enabled") private var notificationsEnabled = true
@@ -22,6 +24,8 @@ struct ProfileView: View {
     @AppStorage("data_saver") private var dataSaver = false
     @State private var showClearAlert = false
     @State private var showClearWatchlistAlert = false
+    @State private var showClearHistoryAlert = false
+    @State private var showHistory = false
     @State private var showAbout = false
     @State private var showExportDone = false
     @State private var showImporter = false
@@ -72,6 +76,16 @@ struct ProfileView: View {
         } message: {
             Text("Supprimer tous les titres de Ma liste ?")
         }
+        .alert("Effacer l'historique de visionnage", isPresented: $showClearHistoryAlert) {
+            Button("Annuler", role: .cancel) {}
+            Button("Effacer", role: .destructive) {
+                watchHistory.clear()
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            }
+        } message: {
+            Text("Supprimer tout l'historique de visionnage ?")
+        }
+        .sheet(isPresented: $showHistory) { watchHistoryView }
         .sheet(isPresented: $showAbout) { aboutView }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
             switch result {
@@ -132,18 +146,31 @@ struct ProfileView: View {
     }
 
     private var statsSection: some View {
-        HStack(spacing: 0) {
-            statItem(value: "\(downloadManager.completedMedia.count)", label: "Enregistres")
-            Divider().frame(height: 30).background(Color(white: 0.2))
-            statItem(value: formattedStorage, label: "Stockage")
-            Divider().frame(height: 30).background(Color(white: 0.2))
-            statItem(value: "\(watchlist.items.count)", label: "Ma liste")
-            Divider().frame(height: 30).background(Color(white: 0.2))
-            statItem(value: "\(continueWatching.items.count)", label: "En cours")
+        VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                statItem(value: "\(downloadManager.completedMedia.count)", label: "Enregistres")
+                Divider().frame(height: 30).background(Color(white: 0.2))
+                statItem(value: formattedStorage, label: "Stockage")
+                Divider().frame(height: 30).background(Color(white: 0.2))
+                statItem(value: "\(watchlist.items.count)", label: "Ma liste")
+                Divider().frame(height: 30).background(Color(white: 0.2))
+                statItem(value: "\(continueWatching.items.count)", label: "En cours")
+            }
+            .padding(.vertical, 16)
+            .background(Color(white: 0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+
+            HStack(spacing: 0) {
+                statItem(value: "\(watchHistory.items.count)", label: "Vus")
+                Divider().frame(height: 30).background(Color(white: 0.2))
+                statItem(value: "\(watchHistory.todayItems.count)", label: "Aujourd'hui")
+                Divider().frame(height: 30).background(Color(white: 0.2))
+                statItem(value: "\(watchHistory.thisWeekItems.count)", label: "Cette semaine")
+            }
+            .padding(.vertical, 16)
+            .background(Color(white: 0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
         }
-        .padding(.vertical, 16)
-        .background(Color(white: 0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
         .padding(.horizontal, 16)
     }
 
@@ -315,6 +342,27 @@ struct ProfileView: View {
 
             toggleRow(icon: "bell", title: "Notifications", isOn: $notificationsEnabled)
 
+            Button { showHistory = true } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 17))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .frame(width: 28)
+                    Text("Historique de visionnage")
+                        .font(.system(size: 16))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text("\(watchHistory.items.count) vus")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.4))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(Color(white: 0.3))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
+
             Button { showClearAlert = true } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "arrow.counterclockwise")
@@ -326,6 +374,24 @@ struct ProfileView: View {
                         .foregroundColor(.white)
                     Spacer()
                     Text("\(continueWatching.items.count) titres")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.4))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
+
+            Button { showClearHistoryAlert = true } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "trash.circle")
+                        .font(.system(size: 17))
+                        .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                        .frame(width: 28)
+                    Text("Effacer historique de visionnage")
+                        .font(.system(size: 16))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text("\(watchHistory.items.count) vus")
                         .font(.system(size: 12))
                         .foregroundColor(Color(white: 0.4))
                 }
@@ -441,6 +507,101 @@ struct ProfileView: View {
         .padding(.horizontal, 16)
     }
 
+    private var watchHistoryView: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Historique de visionnage")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text("\(watchHistory.items.count) vus")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.4))
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 20)
+                .padding(.bottom, 10)
+
+                if watchHistory.items.isEmpty {
+                    Spacer()
+                    VStack(spacing: 12) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 40))
+                            .foregroundColor(Color(white: 0.15))
+                        Text("Aucun visionnage")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(Color(white: 0.4))
+                    }
+                    Spacer()
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        LazyVStack(spacing: 0) {
+                            if !watchHistory.todayItems.isEmpty {
+                                historySection("Aujourd'hui", items: watchHistory.todayItems)
+                            }
+                            if !watchHistory.thisWeekItems.isEmpty {
+                                historySection("Cette semaine", items: watchHistory.thisWeekItems)
+                            }
+                            if !watchHistory.olderItems.isEmpty {
+                                historySection("Plus ancien", items: watchHistory.olderItems)
+                            }
+                        }
+                        .padding(.bottom, 40)
+                    }
+                }
+            }
+        }
+    }
+
+    private func historySection(_ title: String, items: [WatchHistoryItem]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(Color(white: 0.4))
+                .tracking(0.3)
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 6)
+
+            ForEach(items) { item in
+                HStack(spacing: 12) {
+                    AsyncImage(url: item.posterURL) { phase in
+                        if let image = phase.image {
+                            image.resizable().aspectRatio(2/3, contentMode: .fill)
+                        } else {
+                            Rectangle().fill(Color(white: 0.1))
+                        }
+                    }
+                    .frame(width: 40, height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            if let epText = item.episodeText {
+                                Text(epText)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(Color(red: 0.9, green: 0.04, blue: 0.05))
+                            }
+                            Text(item.dateText)
+                                .font(.system(size: 11))
+                                .foregroundColor(Color(white: 0.4))
+                        }
+                    }
+
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
     private var aboutView: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -471,7 +632,7 @@ struct ProfileView: View {
                         .foregroundColor(.white)
                 }
 
-                Text("Version 5.1")
+                Text("Version 6.0")
                     .font(.system(size: 15))
                     .foregroundColor(Color(white: 0.5))
 
@@ -480,14 +641,20 @@ struct ProfileView: View {
                     featureRow("4K / 2160p", "Qualite optimale jusqu'a 4K")
                     featureRow("Multi-sources", "Fallback auto entre sources")
                     featureRow("Telechargement", "Visionnage hors-ligne MP4 & HLS")
+                    featureRow("Pause / Reprise", "Mettez en pause vos telechargements")
+                    featureRow("File d'attente", "Telechargements en file (max 3)")
+                    featureRow("Retry auto", "3 tentatives automatiques en cas d'erreur")
+                    featureRow("Metaflix", "Navigateur integre avec anti-pub")
                     featureRow("Ma Liste", "Sauvegarde de favoris")
                     featureRow("Reprendre", "Suivi de progression par episode")
+                    featureRow("Historique", "Historique complet de visionnage")
                     featureRow("Episode suivant", "Avance auto, delai reglable")
                     featureRow("AirPlay & PiP", "Diffusion et Picture-in-Picture")
                     featureRow("Vitesse de lecture", "0.5x a 2x reglable")
                     featureRow("Recherche avancee", "Filtres par type et genre")
                     featureRow("Partage", "Envoi de fichiers telecharges")
                     featureRow("Import / Export", "Sauvegarde et restauration des donnees")
+                    featureRow("ETA Telechargement", "Temps restant estime en temps reel")
                 }
                 .padding(.horizontal, 30)
                 .padding(.top, 10)
@@ -504,10 +671,11 @@ struct ProfileView: View {
 
     private func exportData() {
         let export = NatiStreamExport(
-            version: "5.1",
+            version: "6.0",
             exportDate: Date(),
             continueWatching: continueWatching.items,
-            watchlist: watchlist.items
+            watchlist: watchlist.items,
+            watchHistory: watchHistory.items
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -568,7 +736,18 @@ struct ProfileView: View {
             }
         }
 
-        importMessage = "\(addedWatching) historique(s) et \(addedList) titre(s) importes"
+        var addedHistory = 0
+        if let importedHistory = imported.watchHistory {
+            for item in importedHistory {
+                if !watchHistory.items.contains(where: { $0.tmdbId == item.tmdbId && $0.watchDate == item.watchDate }) {
+                    watchHistory.items.append(item)
+                    addedHistory += 1
+                }
+            }
+            watchHistory.items.sort { $0.watchDate > $1.watchDate }
+        }
+
+        importMessage = "\(addedWatching) lecture(s), \(addedList) titre(s) et \(addedHistory) historique(s) importes"
         showImportAlert = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
@@ -647,7 +826,7 @@ struct ProfileView: View {
     }
 
     private var versionLabel: some View {
-        Text("NatiStream v5.1 — Sans pub — 4K — Multi-sources — Natif iOS")
+        Text("NatiStream v6.0 — Sans pub — 4K — Multi-sources — Natif iOS")
             .font(.system(size: 12))
             .foregroundColor(Color(white: 0.3))
             .padding(.top, 8)

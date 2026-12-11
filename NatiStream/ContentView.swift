@@ -1,12 +1,13 @@
 import SwiftUI
 
 enum AppTab: Int, CaseIterable {
-    case home, search, downloads, profile
+    case home, search, metaflix, downloads, profile
 
     var title: String {
         switch self {
         case .home: return "Accueil"
         case .search: return "Recherche"
+        case .metaflix: return "Metaflix"
         case .downloads: return "Downloads"
         case .profile: return "Profil"
         }
@@ -16,6 +17,7 @@ enum AppTab: Int, CaseIterable {
         switch self {
         case .home: return "house.fill"
         case .search: return "magnifyingglass"
+        case .metaflix: return "globe"
         case .downloads: return "arrow.down.circle.fill"
         case .profile: return "person.fill"
         }
@@ -42,13 +44,20 @@ struct ContentView: View {
                 }
                 .tag(AppTab.search)
 
+            MetaflixView()
+                .tabItem {
+                    Image(systemName: AppTab.metaflix.icon)
+                    Text(AppTab.metaflix.title)
+                }
+                .tag(AppTab.metaflix)
+
             DownloadsView()
                 .tabItem {
                     Image(systemName: AppTab.downloads.icon)
                     Text(AppTab.downloads.title)
                 }
                 .tag(AppTab.downloads)
-                .badge(downloadManager.activeDownloads.count)
+                .badge(downloadManager.activeDownloads.count + downloadManager.downloadQueue.count)
 
             ProfileView()
                 .tabItem {

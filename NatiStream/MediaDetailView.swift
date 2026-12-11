@@ -491,60 +491,78 @@ struct MediaDetailView: View {
             .padding(.top, 4)
 
             ForEach(Array(sources.enumerated()), id: \.offset) { index, source in
-                Button {
-                    selectedSourceIndex = index
-                    showPlayer = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "play.circle.fill")
-                            .font(.system(size: 22))
-                            .foregroundColor(index == 0 ? Color(red: 0.9, green: 0.04, blue: 0.05) : Color(white: 0.5))
+                HStack(spacing: 0) {
+                    Button {
+                        selectedSourceIndex = index
+                        showPlayer = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "play.circle.fill")
+                                .font(.system(size: 22))
+                                .foregroundColor(index == 0 ? Color(red: 0.9, green: 0.04, blue: 0.05) : Color(white: 0.5))
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(source.host.isEmpty ? (source.title.isEmpty ? "Source \(index + 1)" : source.title) : source.host)
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.white)
-                            HStack(spacing: 6) {
-                                if !source.quality.isEmpty {
-                                    let is4K = source.quality.uppercased().contains("4K") || source.quality.contains("2160")
-                                    let is1080 = source.quality.contains("1080")
-                                    Text(source.quality)
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundColor(is4K ? .black : .white)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background(
-                                            is4K ? Color(red: 1, green: 0.84, blue: 0) :
-                                            is1080 ? Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.5) :
-                                            Color(white: 0.15)
-                                        )
-                                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                                }
-                                if !source.language.isEmpty {
-                                    Text(source.language.uppercased())
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundColor(Color(white: 0.5))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(source.host.isEmpty ? (source.title.isEmpty ? "Source \(index + 1)" : source.title) : source.host)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.white)
+                                HStack(spacing: 6) {
+                                    if !source.quality.isEmpty {
+                                        let is4K = source.quality.uppercased().contains("4K") || source.quality.contains("2160")
+                                        let is1080 = source.quality.contains("1080")
+                                        Text(source.quality)
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundColor(is4K ? .black : .white)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(
+                                                is4K ? Color(red: 1, green: 0.84, blue: 0) :
+                                                is1080 ? Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.5) :
+                                                Color(white: 0.15)
+                                            )
+                                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                                    }
+                                    if !source.language.isEmpty {
+                                        Text(source.language.uppercased())
+                                            .font(.system(size: 10, weight: .medium))
+                                            .foregroundColor(Color(white: 0.5))
+                                    }
                                 }
                             }
-                        }
 
-                        Spacer()
+                            Spacer()
 
-                        if index == 0 {
-                            Text("Recommande")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.8))
-                                .clipShape(Capsule())
+                            if index == 0 {
+                                Text("Recommande")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(Color(red: 0.9, green: 0.04, blue: 0.05).opacity(0.8))
+                                    .clipShape(Capsule())
+                            }
                         }
                     }
-                    .padding(10)
-                    .background(Color(white: 0.06))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .buttonStyle(.plain)
+
+                    Button {
+                        if let url = URL(string: source.url) {
+                            let type: ContentType = media.isMovie ? .film : .serie
+                            let dlTitle = media.isMovie ? media.title : "\(media.title) S\(selectedSeason)E\(selectedEpisode)"
+                            downloadManager.startDownload(url: url, title: dlTitle, type: type)
+                            haptic()
+                            showToastMsg("Telechargement lance (\(source.host.isEmpty ? "Source \(index + 1)" : source.host))")
+                        }
+                    } label: {
+                        Image(systemName: "arrow.down.to.line")
+                            .font(.system(size: 14))
+                            .foregroundColor(Color(white: 0.5))
+                            .padding(8)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                .padding(10)
+                .background(Color(white: 0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
             }
         }
     }

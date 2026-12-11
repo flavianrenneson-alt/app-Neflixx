@@ -1,0 +1,232 @@
+================================================================================
+                    NATISTREAM - FONCTIONNEMENT COMPLET
+================================================================================
+
+App iOS native (SwiftUI, iOS 16.0+) pour regarder et telecharger des films,
+series et animes depuis natistream.fr. Sideloadee via GitHub Actions CI.
+
+
+================================================================================
+1. STRUCTURE DES FICHIERS
+================================================================================
+
+NatiStream/
+  NatiStreamApp.swift        -> Point d'entree, AppDelegate pour background
+  ContentView.swift          -> TabView avec 5 onglets (Accueil, Recherche, Metaflix, Downloads, Profil)
+  HomeView.swift             -> Page d'accueil avec trending, populaires, par genre
+  SearchView.swift           -> Recherche de films/series/animes
+  MediaDetailView.swift      -> Page detail d'un media (synopsis, sources, lecture)
+  PlayerView.swift           -> Lecteur video (AVPlayer + WebView fallback)
+  DownloadsView.swift        -> Liste des telechargements (en cours, file d'attente, termines)
+  DownloadManager.swift      -> Gestionnaire de telechargement (HLS + MP4 direct + pause/resume + retry + file d'attente)
+  NatiAPI.swift              -> Client API pour natistream.fr
+  Models.swift               -> Modeles de donnees (NatiMedia, ContentType, etc.)
+  NatiWebView.swift          -> WebView pour les sources qui necessitent un navigateur (anti-pub natistream)
+  MetaflixView.swift         -> Navigateur integre metaflix.fr avec anti-pub specialise
+  WatchlistManager.swift     -> Gestion de la liste "a regarder"
+  ContinueWatchingManager.swift -> Reprise de lecture (sauvegarde progression)
+  WatchHistoryManager.swift  -> Historique complet de visionnage
+  ProfileView.swift          -> Profil, reglages, cache, historique, import/export
+  Assets.xcassets/           -> Icone de l'app et ressources
+  Info.plist                 -> Configuration iOS (permissions, background modes)
+
+NatiStream.xcodeproj/       -> Projet Xcode (1 seul target: NatiStream)
+.github/workflows/
+  build-ipa.yml             -> CI GitHub Actions pour builder l'IPA
+
+
+================================================================================
+2. COMMENT CA MARCHE - VUE D'ENSEMBLE
+================================================================================
+
+L'app se connecte a l'API de natistream.fr pour :
+  - Recuperer les listes de medias (trending, populaires, par genre)
+  - Chercher des medias par titre
+  - Obtenir les sources video d'un media (liens de streaming)
+
+Quand l'utilisateur choisit un media :
+  1. MediaDetailView affiche les infos (poster, synopsis, note)
+  2. L'utilisateur clique sur une source video
+  3. PlayerView lance la lecture avec AVPlayer
+  4. Si l'utilisateur veut telecharger, DownloadManager gere le telechargement
+
+
+================================================================================
+3. SYSTEME DE TELECHARGEMENT
+================================================================================
+
+Le DownloadManager gere 2 types de telechargement :
+
+A) TELECHARGEMENT DIRECT (MP4)
+   - Utilise URLSession avec configuration background
+   - Le fichier MP4 est telecharge directement
+   - Progres en temps reel (vitesse, octets telecharges)
+   - Session background ID: "com.natistream.bgdl"
+
+B) TELECHARGEMENT HLS (m3u8 / streaming)
+   - Utilise AVAssetDownloadURLSession (API native iOS)
+   - iOS telecharge le flux HLS en arriere-plan avec indicateur natif
+   - Le telechargement produit un fichier .movpkg
+   - Une fois termine, conversion en MP4 via AVAssetExportSession
+   - Session background ID: "com.natistream.hlsdl"
+
+FLUX HLS :
+   1. L'utilisateur lance un telechargement HLS
+   2. AVAssetDownloadURLSession cree un AVAssetDownloadTask
+   3. iOS telecharge tout le contenu HLS (segments) automatiquement
+   4. iOS affiche le progres natif (cercle bleu sur Dynamic Island)
+   5. Quand c'est fini -> conversion .movpkg vers .mp4
+   6. Le .movpkg est supprime, le .mp4 reste
+
+BACKGROUND :
+   - Les deux sessions sont configurees en mode background
+   - L'AppDelegate intercepte les evenements de session background
+   - Les telechargements continuent quand l'app est en arriere-plan
+   - Au relancement, restoreActiveDownloads() recupere les taches en cours
+
+
+================================================================================
+4. API (NatiAPI.swift)
+================================================================================
+
+Base URL : https://natistream.fr
+
+Endpoints utilises :
+  /api/tmdb/list/trending?type=movie|tv     -> Films/series tendance
+  /api/tmdb/list/popular?type=movie|tv      -> Populaires
+  /api/tmdb/list/genre?type=X&genre=Y       -> Par genre
+  /api/tmdb/search?query=X                  -> Recherche
+  /api/tmdb/details?id=X&type=movie|tv      -> Details d'un media
+  /api/sources?tmdbId=X&type=X&season=X&ep=X -> Sources video
+
+Configuration :
+  - User-Agent navigateur mobile
+  - Referer/Origin : natistream.fr
+  - Cache URL en memoire (20 Mo) et disque (50 Mo)
+  - Timeout de 15s pour les listes, 45s pour les sources
+
+
+================================================================================
+5. LECTEUR VIDEO (PlayerView.swift)
+================================================================================
+
+Le lecteur utilise AVPlayer pour la lecture native.
+
+Fonctionnalites :
+  - Lecture HLS (m3u8) et MP4 direct
+  - Headers personnalises par source (Referer, Origin) via headersForURL()
+  - Mode plein ecran (rotation paysage)
+  - Barre de progression avec seek
+  - Bouton telechargement
+  - Timer auto episode suivant (configurable 15s a 2min dans Profil)
+  - Sauvegarde de la progression pour "Continuer a regarder"
+
+Si AVPlayer echoue, fallback vers NatiWebView (lecteur dans un navigateur).
+
+
+================================================================================
+6. PERSISTANCE DES DONNEES
+================================================================================
+
+Tout est stocke dans UserDefaults :
+
+  "completedMedia"      -> [DownloadedMedia] : medias telecharges
+  "hlsDownloadInfo"     -> [String: HLSInfo] : telechargements HLS en cours
+  "directDownloadInfo"  -> [String: DirectInfo] : telechargements directs en cours
+  "nati_watchlist"      -> Liste "a regarder"
+  "nati_continue_watching" -> Progressions de lecture
+  "auto_next_delay"     -> Delai auto episode suivant (defaut 30s)
+  "viewingData"         -> Donnees exportables (import/export dans Profil)
+
+Les fichiers telecharges sont dans :
+  Documents/NatiStreamDownloads/
+
+
+================================================================================
+7. NAVIGATION (ContentView.swift)
+================================================================================
+
+5 onglets :
+
+  Accueil (HomeView)
+    -> Carrousels : tendance, populaires, par genre
+    -> "Continuer a regarder" en haut
+    -> Clic sur un media -> MediaDetailView
+
+  Recherche (SearchView)
+    -> Barre de recherche
+    -> Filtres par type (Film, Serie, Anime)
+    -> Resultats en grille
+
+  Metaflix (MetaflixView)
+    -> Navigateur integre pour metaflix.fr
+    -> Anti-pub specialise (60+ domaines bloques)
+    -> Detection automatique des videos
+    -> Telechargement direct depuis le navigateur
+    -> Compteur de pubs bloquees en temps reel
+    -> Barre d'adresse et navigation complete
+
+  Downloads (DownloadsView)
+    -> Telechargements en cours avec barre de progression
+    -> Pause/Reprise des telechargements
+    -> File d'attente (max 3 simultanes)
+    -> ETA (temps restant estime)
+    -> Indicateur de conversion HLS
+    -> Telechargements termines avec lecture hors-ligne
+    -> Badge sur l'onglet = nombre de DL actifs
+
+  Profil (ProfileView)
+    -> Statistiques detaillees (vus aujourd'hui, cette semaine)
+    -> Historique complet de visionnage
+    -> Reglages : delai auto episode suivant
+    -> Vider le cache
+    -> Import/Export des donnees (incluant historique)
+    -> Espace de stockage utilise
+
+
+================================================================================
+8. CI/CD - BUILD ET INSTALLATION
+================================================================================
+
+GitHub Actions (.github/workflows/build-ipa.yml) :
+
+  Declencheur : push sur main OU workflow_dispatch (manuel)
+  Runner : macos-latest
+
+  Etapes :
+    1. Checkout du code
+    2. Selection du dernier Xcode disponible
+    3. Build avec xcodebuild (sans signature : CODE_SIGNING_ALLOWED=NO)
+    4. Creation de l'IPA (dossier Payload + zip)
+    5. Upload de l'IPA en artifact (retention 90 jours)
+
+  Pour installer sur iPhone :
+    - Telecharger l'artifact IPA depuis GitHub Actions
+    - Sideload avec AltStore, Sideloadly, ou TrollStore
+
+
+================================================================================
+9. MODELES DE DONNEES (Models.swift)
+================================================================================
+
+  NatiMedia       : Un film/serie/anime (tmdbId, title, poster, backdrop, type, etc.)
+  TMDBResponse    : Reponse API avec liste de medias
+  ContentType     : Film | Serie | Anime
+  DownloadedMedia : Media telecharge (id, title, type, localPath, fileSize, date)
+  VideoSource     : Source video (url, type, host, quality, language)
+  TVSeason        : Saison d'une serie (numero, nombre d'episodes)
+  TVDetails       : Details d'une serie avec ses saisons
+  Genre           : Mapping id TMDB -> nom francais
+
+
+================================================================================
+10. POINTS IMPORTANTS
+================================================================================
+
+  - L'app est en mode sombre uniquement (UIUserInterfaceStyle = Dark)
+  - Langue : francais (tous les textes de l'UI)
+  - iOS minimum : 16.0
+  - Pas de signature de code (sideload uniquement)
+  - NSAllowsArbitraryLoads = true (pour acceder aux sources HTTP)
+  - Background mode "audio" pour la lecture en arriere-plan
+  - Les telechargements background reprennent apres un kill/reboot de l'app

@@ -413,6 +413,7 @@ struct SearchView: View {
 
     private func genreTile(_ name: String, _ color: Color, _ icon: String) -> some View {
         Button {
+            withAnimation(.easeInOut(duration: 0.15)) { searchFilter = "all" }
             searchText = name
             doSearch()
         } label: {

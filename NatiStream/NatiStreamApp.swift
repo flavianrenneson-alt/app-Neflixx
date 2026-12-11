@@ -4,7 +4,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     var downloadManager: DownloadManager?
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
-        downloadManager?.bgCompletionHandler = completionHandler
+        downloadManager?.bgCompletionHandlers[identifier] = completionHandler
     }
 }
 

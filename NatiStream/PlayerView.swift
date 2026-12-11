@@ -266,6 +266,10 @@ struct PlayerView: View {
 
         self.player = avPlayer
         avPlayer.play()
+
+        if let media = media {
+            WatchHistoryManager.shared.addEntry(media: media, season: season, episode: episode)
+        }
     }
 
     private func retryCurrentSource() {

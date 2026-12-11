@@ -39,6 +39,13 @@ struct DownloadsView: View {
                                 }
                             }
 
+                            if !downloadManager.downloadQueue.isEmpty {
+                                sectionHeader("File d'attente (\(downloadManager.downloadQueue.count))")
+                                ForEach(downloadManager.downloadQueue) { queued in
+                                    queueRow(queued)
+                                }
+                            }
+
                             if !sortedCompletedMedia.isEmpty {
                                 sectionHeader("Termines (\(sortedCompletedMedia.count))")
                                 ForEach(sortedCompletedMedia) { media in
@@ -241,12 +248,27 @@ struct DownloadsView: View {
                     .frame(width: 44, height: 44)
                 Circle()
                     .trim(from: 0, to: CGFloat(dl.progress))
-                    .stroke(Color(red: 0.9, green: 0.04, blue: 0.05), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .stroke(
+                        dl.isPaused ? Color.orange :
+                        dl.isConverting ? Color.blue :
+                        Color(red: 0.9, green: 0.04, blue: 0.05),
+                        style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                    )
                     .frame(width: 44, height: 44)
                     .rotationEffect(.degrees(-90))
-                Text("\(Int(dl.progress * 100))%")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white)
+                if dl.isConverting {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.blue)
+                } else if dl.isPaused {
+                    Image(systemName: "pause.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.orange)
+                } else {
+                    Text("\(Int(dl.progress * 100))%")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                }
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -257,14 +279,39 @@ struct DownloadsView: View {
                 Text(dl.sizeText)
                     .font(.system(size: 11))
                     .foregroundColor(Color(white: 0.4))
-                if !dl.speedText.isEmpty {
-                    Text(dl.speedText)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(Color(red: 0.27, green: 0.83, blue: 0.42))
+                HStack(spacing: 8) {
+                    if !dl.speedText.isEmpty {
+                        Text(dl.speedText)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(
+                                dl.isPaused ? .orange :
+                                dl.isConverting ? .blue :
+                                Color(red: 0.27, green: 0.83, blue: 0.42)
+                            )
+                    }
+                    if !dl.etaText.isEmpty {
+                        Text(dl.etaText)
+                            .font(.system(size: 10))
+                            .foregroundColor(Color(white: 0.3))
+                    }
                 }
             }
 
             Spacer()
+
+            if !dl.isConverting {
+                Button {
+                    if dl.isPaused {
+                        downloadManager.resumeDownload(id: dl.id)
+                    } else {
+                        downloadManager.pauseDownload(id: dl.id)
+                    }
+                } label: {
+                    Image(systemName: dl.isPaused ? "play.circle.fill" : "pause.circle.fill")
+                        .font(.system(size: 22))
+                        .foregroundColor(dl.isPaused ? Color(red: 0.27, green: 0.83, blue: 0.42) : Color(white: 0.4))
+                }
+            }
 
             Button {
                 downloadManager.cancelDownload(id: dl.id)
@@ -354,6 +401,41 @@ struct DownloadsView: View {
             }
             root.present(av, animated: true)
         }
+    }
+
+    private func queueRow(_ queued: DownloadManager.QueuedDownload) -> some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .stroke(Color(white: 0.15), lineWidth: 3)
+                    .frame(width: 44, height: 44)
+                Image(systemName: "clock")
+                    .font(.system(size: 16))
+                    .foregroundColor(Color(white: 0.3))
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(queued.title)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Text("En attente")
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(white: 0.4))
+            }
+
+            Spacer()
+
+            Button {
+                downloadManager.removeFromQueue(id: queued.id)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 22))
+                    .foregroundColor(Color(white: 0.3))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
     private func relativeDate(_ date: Date) -> String {
