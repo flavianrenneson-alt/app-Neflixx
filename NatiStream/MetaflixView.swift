@@ -260,7 +260,7 @@ struct MetaflixView: View {
                     ForEach(newEpisodes) { ep in
                         Button {
                             let media = NatiMedia(
-                                tmdbId: ep.id, title: ep.title, originalTitle: nil,
+                                tmdbId: ep.tmdbId, title: ep.title, originalTitle: nil,
                                 year: nil, releaseDate: nil, overview: nil, rating: nil,
                                 poster: ep.posterPath, backdrop: nil, type: "tv", genreIds: nil
                             )
@@ -277,12 +277,12 @@ struct MetaflixView: View {
                                 .frame(width: 110, height: 165)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                 .overlay(alignment: .topTrailing) {
-                                    Text(ep.newSeason ? "NEW" : "S\(ep.season)E\(ep.episodes.first ?? 0)")
+                                    Text((ep.newSeason == true) ? "NEW" : "S\(ep.season ?? 1)E\(ep.episodes?.first ?? 0)")
                                         .font(.system(size: 9, weight: .bold))
                                         .foregroundColor(.white)
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 2)
-                                        .background(ep.newSeason ? accent : Color(white: 0.2))
+                                        .background((ep.newSeason == true) ? accent : Color(white: 0.2))
                                         .clipShape(RoundedRectangle(cornerRadius: 4))
                                         .padding(4)
                                 }

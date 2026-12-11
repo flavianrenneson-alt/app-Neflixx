@@ -23,22 +23,26 @@ struct MetaflixGenre: Codable, Identifiable {
 }
 
 struct MetaflixNewEpisode: Codable, Identifiable {
-    let id: Int
+    let tmdbId: Int
     let title: String
-    let posterPath: String
-    let day: String
-    let season: Int
-    let episodes: [Int]
-    let newSeason: Bool
+    let posterPath: String?
+    let day: String?
+    let season: Int?
+    let episodes: [Int]?
+    let newSeason: Bool?
+
+    var id: String { "\(tmdbId)_s\(season ?? 0)_e\(episodes?.first ?? 0)" }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, day, season, episodes
+        case tmdbId = "id"
+        case title, day, season, episodes
         case posterPath = "poster_path"
         case newSeason = "new_season"
     }
 
     var posterURL: URL? {
-        URL(string: "https://image.tmdb.org/t/p/w500\(posterPath)")
+        guard let p = posterPath else { return nil }
+        return URL(string: "https://image.tmdb.org/t/p/w500\(p)")
     }
 }
 

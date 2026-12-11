@@ -16,7 +16,7 @@ struct NatiMedia: Codable, Identifiable, Hashable {
     let backdrop: String?
     let type: String
     let genreIds: [Int]?
-    var source: MediaSource?
+    var source: MediaSource? = nil
 
     var id: Int { tmdbId }
 

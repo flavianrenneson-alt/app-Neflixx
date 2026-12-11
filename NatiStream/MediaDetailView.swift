@@ -704,31 +704,25 @@ struct MediaDetailView: View {
         let season = media.isMovie ? nil : selectedSeason
         let episode = media.isMovie ? nil : selectedEpisode
 
-        async let natiReq = { () -> [VideoSource] in
-            (try? await NatiAPI.shared.fetchVideoSources(
-                tmdbId: media.tmdbId, type: type,
-                season: season, episode: episode
-            )) ?? []
-        }()
+        async let natiTask = NatiAPI.shared.fetchVideoSources(
+            tmdbId: media.tmdbId, type: type,
+            season: season, episode: episode
+        )
+        async let metaflixTask = MetaflixAPI.shared.fetchStreamURL(
+            tmdbId: media.tmdbId, type: type,
+            season: season, episode: episode
+        )
 
-        async let metaflixReq = { () -> VideoSource? in
-            guard let url = try? await MetaflixAPI.shared.fetchStreamURL(
-                tmdbId: media.tmdbId, type: type,
-                season: season, episode: episode
-            ) else { return nil }
-            return VideoSource(
+        let natiSources = (try? await natiTask) ?? []
+        let metaflixURL = try? await metaflixTask
+
+        var allSources: [VideoSource] = []
+        if let url = metaflixURL {
+            allSources.append(VideoSource(
                 url: url.absoluteString, type: "mp4",
                 host: "Metaflix", title: "Metaflix Direct",
                 quality: "HD", language: "Multi"
-            )
-        }()
-
-        let natiSources = await natiReq
-        let metaflixSource = await metaflixReq
-
-        var allSources: [VideoSource] = []
-        if let mf = metaflixSource {
-            allSources.append(mf)
+            ))
         }
         for s in natiSources {
             if !allSources.contains(where: { $0.url == s.url }) {

@@ -351,6 +351,8 @@ struct PlayerView: View {
             referer = "https://finepulfe.xyz/"
         } else if host.contains("vmget") || host.contains("vgetx") {
             referer = "https://natistream.fr/"
+        } else if host.contains("goliath") {
+            referer = "https://metaflix.fr/"
         } else if !host.isEmpty {
             let parts = host.split(separator: ".")
             if parts.count >= 2 {
